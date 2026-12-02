@@ -87,7 +87,14 @@ def corregir_transcripción(
                 list(REGISTRO_REGLAS.keys()),
             )
 
-    # TODO: fuera del for, guardar transcripción corregida ts_actual (la resultante de aplicar todas las reglas activas)
+    # Exportar transcripción corregida final
+    ts_corregida_ruta = config.ruta_ts_corregida / ts_actual.ruta_origen.name
+    ts_actual.exportar_a_csv(ts_corregida_ruta)
+    logger.info(
+        "[CORRECTOR] Exportada transcripción final (%s) resultante de aplicar las reglas '%s'",
+        ts_corregida_ruta,
+        reglas_activas,
+    )
     return ts_actual
 
 
