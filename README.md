@@ -20,15 +20,15 @@ uv sync
 
 ### Command Line Tool
 
-Interfaz por línea de comandos. Para transcribir, corregir y evaluar una transcripción de un audio `<ruta-archivo-audio>` :
+Interfaz por línea de comandos. Para transcribir, corregir y evaluar una transcripción de un audio `<ruta-archivo-audio>` contra una referencia `<ruta-referencia-manual>`:
 
 ```
-uv run python main.py  <ruta-archivo-audio>
+uv run python main.py  <ruta-archivo-audio> --ref <ruta-referencia-manual>
 ```
 
 Ejemplo: 
 ```
-uv run python main.py data/audio/melodía.mp3
+uv run python main.py data/audio/melodía.mp3 --ref data/ref_manual/melodía.csv
 ```
 
 #### Herramienta AMT
@@ -37,16 +37,24 @@ Opcionalmente se puede escoger el motor AMT a utilizar
 
 Ejemplo: 
 ```
-uv run python main.py data/audio/melodía.mp3 --amt madmom
+uv run python main.py data/audio/melodía.mp3 --amt madmom --ref data/ref_manual/melodía.csv
 ```
 
 #### Etapas a ejecutar
 
 Opcionalmente se podrán incluir las siguientes flags para ejecutar etapas específicas de la pipeline por separado:
 
-- [future release] `--transcribir` para ejecutar únicamente la transcripción de un audio.
-- [future release] `--evaluar` para ejecutar únicamente el evaluador.
--  `--run` para especificar que deseas ejecutar la pipeline completa (comportamiento por defecto si no se incluye ningún comando).
+* **`--transcribir`** para ejecutar únicamente la transcripción de un audio. Requiere `audio`
+* **`--evaluar`** para ejecutar únicamente el evaluador.  Requiere `--csv` y `--ref`; no requiere `audio`
+* **`--run`** para ejecutar la pipeline completa (comportamiento por defecto si no se incluye ningún comando). Requiere `--ref` y `audio`
+
+
+Si no se indica un comando explícito (`--transcribir` o `--evaluar`) el sistema ejecuta el flujo completo por defecto.
+
+Argumentos:
+
+* **`--csv`**: Ruta al CSV que contiene la transcripción a evaluar (requerido en `--evaluar`).
+* **`--ref`**: Ruta al CSV de referencia manual (requerido en el flujo completo/`--run` y en `--evaluar`).
 
 Para más ayuda:
 
@@ -84,8 +92,8 @@ pipeline:
 corrector:
   reglas_activas:
     - "eliminación_solapamientos"
-    - "fusión_notas_cortas"
+    - "fusión_proximidad"
   
   umbrales:
-    fusión_notas_cortas:
+    fusión_proximidad: 
       max_gap: 0.04
