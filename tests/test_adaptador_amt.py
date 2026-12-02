@@ -63,7 +63,7 @@ class TestRegistroAdaptadores:
     def test_default_es_basicpitch(self):
         """El default es 'basicpitch'."""
 
-        assert DEFAULT_ADAPTADOR_AMT == "basicpitch"
+        assert DEFAULT_ADAPTADOR_AMT == "basic_pitch"
 
     def test_adaptador_basicpitch_tiene_método_transcribir(self):
         """TODO: identificador del caso de prueba:

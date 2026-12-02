@@ -105,7 +105,7 @@ class TestEliminaciónSolapamientos(BaseReglas):
     def test_casos_especiales(self, regla_eliminación_solapamientos):
         """TODO: identificador del caso de prueba:
         Transcripción vacía (0 notas) y transcripción con 1 sola nota.
-        Ambas permanecen intactas tras aplicar regla de eliminación de solapamientos"""
+        Ambas permanecen intactas tras aplicar regla de eliminación de solapamientos."""
         self.asserts_casos_especiales(regla_eliminación_solapamientos)
 
 
@@ -260,5 +260,5 @@ class TestFusiónPorProximidad(BaseReglas):
     def test_casos_especiales(self, regla_fusión_proximidad):
         """TODO: identificador del caso de prueba:
         Transcripción vacía (0 notas) y transcripción con 1 sola nota.
-        Ambas permanecen intactas tras aplicar regla de fusión por proximidad"""
+        Ambas permanecen intactas tras aplicar regla de fusión por proximidad."""
         self.asserts_casos_especiales(regla_fusión_proximidad)

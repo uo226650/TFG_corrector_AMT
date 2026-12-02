@@ -18,7 +18,7 @@ from logger_config import capturar_prints
 from src.config import GlobalConfig
 from src.dominio.nota import Nota, reiniciar_contador_nota
 
-DEFAULT_ADAPTADOR_AMT = "basicpitch"
+DEFAULT_ADAPTADOR_AMT = "basic_pitch"
 
 # Crea logger para el adaptador AMT externo
 logger = logging.getLogger(__name__)
@@ -131,7 +131,7 @@ class AdaptadorBasicPitch:
 
 
 REGISTRO_ADAPTADORES = {
-    "basicpitch": AdaptadorBasicPitch()
+    "basic_pitch": AdaptadorBasicPitch()
     # "nuevoAMT": AdaptadorOtroAMT(),
 }
 
@@ -170,7 +170,7 @@ def transcribir_audio(ruta_archivo: Path, adaptador: str, config: GlobalConfig):
         config: configuración del sistema para esta ejecución.
 
     Returns:
-        ts_inicial: Transcripción automática inicial cruda.
+        ts_inicial_ruta: Directorio del archivo que contiene la transcripción automática inicial cruda.
         adaptador_amt: Nombre de la herramienta AMT que ha proporcionado esa transcripción ts_incial.
     """
 
