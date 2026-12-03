@@ -6,19 +6,22 @@ from datetime import datetime
 from io import StringIO
 
 
-def setup_logging():
+def setup_logging(uuid_ejecucion: str | None = None):
 
     # Carpeta para logs y formato de nombre
     log_dirname = "logs"
     os.makedirs(log_dirname, exist_ok=True)
     timestamp = datetime.now().astimezone().strftime("%Y-%m-%d_%H.%M.%S")
-    log_filename = f"{log_dirname}/{timestamp}.log"
+    id_ejecucion = f"_{uuid_ejecucion}" if uuid_ejecucion else ""
+    log_filename = f"{log_dirname}/{timestamp}{id_ejecucion}.log"
 
     main_logger = logging.getLogger()
     # main_logger.setLevel(logging.DEBUG)
     main_logger.setLevel(logging.INFO)
     if main_logger.hasHandlers():
-        main_logger.handlers.clear()  # Evitar duplicados
+        for handler in main_logger.handlers[:]:
+            handler.close()  # Cierra el archivo de la ejecución anterior
+            main_logger.removeHandler(handler)
 
     # Formato para archivos de log
     formato_log = logging.Formatter(

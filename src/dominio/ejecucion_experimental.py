@@ -1,8 +1,11 @@
+import logging
 import uuid
 from dataclasses import asdict, dataclass, field
 
+from logger_config import setup_logging
 from src.config import GlobalConfig
 
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -39,6 +42,10 @@ class EjecucionExperimental:
     # Etapa 5. Evaluador
     metricas_evaluacion: dict = field(default_factory=dict)
     # TODO. sustituir diccionario metricas_evaluacion por objeto MetricasEvaluación (metricas inicial, corregida y mejora)
+
+    def __post_init__(self):
+        setup_logging(self.uuid)
+        logger.info("Iniciando ejecución experimental: %s", self.uuid)
 
     def obtener_datos_ejecucion(self) -> dict:
         """Estructura para guardar en JSON."""
