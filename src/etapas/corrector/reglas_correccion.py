@@ -48,56 +48,110 @@ class ReglaEliminaciónSolapamientos:
 
         Returns:
             transcripción_sin_solapamientos: Transcripción que contiene el mismo número de notas que la original, con el offset recortado en aquellas notas que solapaban con la siguiente.
+            ediciones: número de inserciones, borrados y sustituciones derivados de la corrección de la transcripción por esta regla.
         """
+        ediciones = Ediciones()
+
         if not transcripción.tiene_solapamientos():
             logger.info(
-                "[%s] Total corregidas: 0/%d",
+                "[%s] Sin cambios (inserciones=0, borrados=0, sustituciones=0) sobre %d notas",
                 self.nombre,
                 len(transcripción.notas),
             )
-            return transcripción
+            return transcripción, ediciones
 
+        notas_copia = list(transcripción.notas)
         nueva_transcripción_notas = []
-        num_corregidas = 0
-        for i in range(len(transcripción.notas) - 1):
-            actual = transcripción.notas[i]
-            siguiente = transcripción.notas[i + 1]
-            nuevo_offset = min(actual.offset, siguiente.onset)
-            if actual.offset != nuevo_offset:
-                nueva = Nota(
-                    pitch=actual.pitch,
-                    onset=actual.onset,
-                    offset=nuevo_offset,
-                    fuente=actual.fuente,
-                    confianza=actual.confianza,
-                    observaciones=actual.observaciones,
-                    identificador=actual.identificador,
-                    uid_original=actual.uid,
-                )
-                nueva_transcripción_notas.append(nueva)
-                num_corregidas += 1
+
+        i = 0
+        while i < len(notas_copia) - 1:  # longitud de la lista varía
+            actual = notas_copia[i]
+            siguiente = notas_copia[i + 1]
+
+            # Caso comienzo simultáneo -> decidir por intensidad y borrar la perdedora
+            if siguiente.onset == actual.onset:  # asume ordenación temporal
+                ganadora, eliminada = _desempatar_por_intensidad(actual, siguiente)
+                ediciones.borrados += 1
 
                 logger.info(
-                    "[CORRECTOR] Nota %d corregida (%s) -> nueva Nota (%s): \n- offset %.3f -> %.3f (solapaba con nota %d onset %.3f)",
-                    actual.identificador,
-                    actual.uid,
-                    nueva.uid,
-                    actual.offset,
-                    nuevo_offset,
-                    siguiente.identificador,
+                    "[%s] Conflicto de inicio (onset actual=%.3f, sig=%.3f): "
+                    "se conserva nota %d (%s, intensidad=%d) y se elimina nota %d (%s, velocity=%d)",
+                    self.nombre,
+                    actual.onset,
                     siguiente.onset,
+                    ganadora.identificador,
+                    ganadora.uid,
+                    ganadora.intensidad,
+                    eliminada.identificador,
+                    eliminada.uid,
+                    eliminada.intensidad,
                 )
+
+                notas_copia[i] = ganadora
+                notas_copia.pop(i + 1)
+                continue  # no se ejecuta el caso 2
+
+            # Caso habitual de invasión secuencial -> recortar offset
+            nuevo_offset = min(actual.offset, siguiente.onset)
+            if actual.offset != nuevo_offset:
+                try:
+                    nueva = Nota(
+                        pitch=actual.pitch,
+                        onset=actual.onset,
+                        offset=nuevo_offset,
+                        fuente=actual.fuente,
+                        confianza=actual.confianza,
+                        intensidad=actual.intensidad,
+                        observaciones=actual.observaciones,
+                        identificador=actual.identificador,
+                        uid_original=actual.uid,
+                    )
+                    nueva_transcripción_notas.append(nueva)
+                    ediciones.sustituciones += 1
+
+                    logger.info(
+                        "[CORRECTOR] Nota %d corregida (%s) -> nueva Nota (%s): \n- offset %.3f -> %.3f (solapaba con nota %d onset %.3f)",
+                        actual.identificador,
+                        actual.uid,
+                        nueva.uid,
+                        actual.offset,
+                        nuevo_offset,
+                        siguiente.identificador,
+                        siguiente.onset,
+                    )
+                except NotaValidationError as e:
+                    nueva_transcripción_notas.append(actual)
+                    logger.warning(
+                        "[CORRECTOR] Nota %d no pudo ser corregida (%s) -> se conserva original: \n"
+                        "Corrección propuesta: - offset %.3f -> %.3f (solapaba con nota %d onset %.3f) \n"
+                        "Error: %s",
+                        actual.identificador,
+                        actual.uid,
+                        actual.offset,
+                        nuevo_offset,
+                        siguiente.identificador,
+                        siguiente.onset,
+                        e,
+                    )
             else:
                 nueva_transcripción_notas.append(actual)
-        nueva_transcripción_notas.append(transcripción.notas[-1])
+
+            i += 1
+
+        nueva_transcripción_notas.append(notas_copia[-1])
 
         logger.info(
-            "[%s] Total corregidas: %d/%d",
+            "[%s] Total editadas: %d/%d -> inserciones=%d, borrados=%d, sustituciones=%d | notas_finales=%d/%d",
             self.nombre,
-            num_corregidas,
-            len(transcripción.notas),
+            ediciones.total,
+            transcripción.num_notas,
+            ediciones.inserciones,
+            ediciones.borrados,
+            ediciones.sustituciones,
+            len(nueva_transcripción_notas),
+            transcripción.num_notas,
         )
-        return replace(transcripción, notas=nueva_transcripción_notas)
+        return replace(transcripción, notas=nueva_transcripción_notas), ediciones
 
 
 class ReglaFusiónPorProximidad:
@@ -206,3 +260,25 @@ class ReglaFusiónPorProximidad:
         return replace(transcripción, notas=nueva_transcripción_notas), ediciones
 
 
+def _desempatar_por_intensidad(nota_a: Nota, nota_b: Nota) -> tuple[Nota, Nota]:
+    """Compara el atributo intensidad entre dos notas y declara ganadora aquella cuya intensidad es mayor.
+    En caso de empate, se desempata por duración y en última instancia por confianza.
+
+    Args:
+        nota_a, nota_b: notas con inicio simultáneo para priorizar.
+
+    Returns:
+        ganadora: nota que permanece en la secuencia.
+        eliminada: nota candidata a eliminación de la secuencia.
+    """
+    # BasicPitch no trae valores para confianza
+    confianza_a = nota_a.confianza if nota_a.confianza is not None else -1.0
+    confianza_b = nota_b.confianza if nota_b.confianza is not None else -1.0
+
+    # Orden según criterios
+    valores_a = (nota_a.intensidad, nota_a.duración, confianza_a)
+    valores_b = (nota_b.intensidad, nota_b.duración, confianza_b)
+
+    if valores_a >= valores_b:
+        return nota_a, nota_b
+    return nota_b, nota_a

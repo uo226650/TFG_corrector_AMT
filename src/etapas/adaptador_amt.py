@@ -104,6 +104,7 @@ class AdaptadorBasicPitch:
                     start_time = float(row["start_time_s"])
                     end_time = float(row["end_time_s"])
                     pitch_midi = int(row["pitch_midi"])
+                    velocity = int(row["velocity"])
 
                     notas.append(
                         Nota(
@@ -111,6 +112,7 @@ class AdaptadorBasicPitch:
                             onset=start_time,
                             offset=end_time,
                             fuente=self.nombre,
+                            intensidad=velocity,
                         )
                     )
                 except ValueError as e:

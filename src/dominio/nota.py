@@ -42,6 +42,7 @@ class Nota:
     duración: float = field(init=False)
     fuente: str = "BasicPitch"  # Default
     confianza: float | None = None
+    intensidad: int | None = None
     observaciones: str | None = None
     identificador: int = field(
         default_factory=generar_siguiente_id
