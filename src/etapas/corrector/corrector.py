@@ -9,7 +9,7 @@ Motor que aplica reglas de corrección sobre la transcripción inicial.
 import logging
 import os
 
-from src.config import GlobalConfig
+from src.dominio.ejecucion_experimental import Ediciones, EjecucionExperimental
 from src.dominio.transcripción import Transcripción
 from src.etapas.corrector.reglas_correccion import (
     ReglaEliminaciónSolapamientos,
@@ -28,7 +28,7 @@ REGISTRO_REGLAS = {
 
 
 def corregir_transcripción(
-    ts_normalizada: Transcripción, config: GlobalConfig
+    ts_normalizada: Transcripción, ejecucion: EjecucionExperimental
 ) -> Transcripción:
     """
     Aplica reglas de corrección a una transcripción:
@@ -46,7 +46,8 @@ def corregir_transcripción(
     Raises:
         ReglaNoEncontradaError: Si el nombre no está registrado en REGISTRO_REGLAS.
     """
-    config_corrector = config.corrector
+    config_global = ejecucion.config
+    config_corrector = config_global.corrector
     reglas_activas = config_corrector.reglas_activas
     umbrales = config_corrector.umbrales
 
@@ -66,11 +67,15 @@ def corregir_transcripción(
             regla = regla_clase(regla_config)  # Instancia la clase con su cofiguración
 
             logger.info("[CORRECTOR] Aplicando regla '%s'", nombre_regla)
-            ts_actual = regla.aplicar(ts_actual)
+
+            ts_actual, ediciones = regla.aplicar(ts_actual)
+
+            ejecucion.registrar_ediciones_regla(regla.nombre, ediciones)
+
             logger.info("[CORRECTOR] Regla '%s' aplicada", nombre_regla)
 
             # Directorio para guardar la salida
-            ts_dirname = config.ruta_ts_corregida / nombre_regla
+            ts_dirname = config_global.ruta_ts_corregida / nombre_regla
             os.makedirs(ts_dirname, exist_ok=True)
             ts_regla_ruta = ts_dirname / ts_actual.ruta_origen.name
             # Exportar transcripción intermedia
@@ -88,7 +93,7 @@ def corregir_transcripción(
             )
 
     # Exportar transcripción corregida final
-    ts_corregida_ruta = config.ruta_ts_corregida / ts_actual.ruta_origen.name
+    ts_corregida_ruta = config_global.ruta_ts_corregida / ts_actual.ruta_origen.name
     ts_actual.exportar_a_csv(ts_corregida_ruta)
     logger.info(
         "[CORRECTOR] Exportada transcripción final (%s) resultante de aplicar las reglas '%s'",

@@ -3,7 +3,6 @@ import logging
 import sys
 from pathlib import Path
 
-from logger_config import setup_logging
 from src.config import cargar_config_yaml
 from src.dominio.ejecucion_experimental import EjecucionExperimental
 from src.dominio.transcripción import Transcripción
@@ -19,7 +18,6 @@ from src.etapas.generador_informes import generar_informe
 from src.etapas.gestor_entrada.excepciones_entrada import AudioValidationError
 from src.etapas.gestor_entrada.gestor_entrada import cargar_audio
 
-setup_logging()
 logger = logging.getLogger(__name__)
 
 DEFAULT_CONFIG = Path("config.yaml")
@@ -103,9 +101,7 @@ def transcribir(
     ts_normalizada = convertir_formato(ts_inicial_ruta, adaptador_ts, ejecucion.config)
 
     # Etapa 4: Corrección de la transcripción inicial
-    ts_corregida = corregir_transcripción(
-        ts_normalizada, ejecucion.config
-    )  # TODO: retornar ediciones y guardar en "ejecución"
+    ts_corregida = corregir_transcripción(ts_normalizada, ejecucion)
 
     return ts_normalizada, ts_corregida
 
@@ -117,7 +113,7 @@ def evaluar(
     evaluar_transcripciones(ruta_transcripcion, ruta_refmanual, ejecucion)
 
     # Etapa 6: Generación de informes
-    generar_informe()
+    generar_informe(ejecucion)
 
 
 def _validar_csv(ruta: Path, comando: str) -> Path:
