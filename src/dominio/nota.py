@@ -24,12 +24,13 @@ class Nota:
     """Evento de nota musical. Representa una nota detectada por un modelo de AMT.
 
     Attributes:
-        pitch: Altura tonal en formato MIDI (0-127).
+        pitch: Altura tonal en formato MIDI [0-127].
         onset: Instante de inicio en segundos.
         offset: Instante de finalización en segundos. Debe ser > onset.
         duración: Duración en segundos.
         fuente: Modelo que originó la nota.
-        confianza: Probabilidad o certeza [0.0, 1.0]. Opcional.
+        confianza: Probabilidad o certeza [0.0-1.0]. Opcional.
+        intensidad: Energía o fuerza dinámica [0-127]. Opcional.
         observaciones: Anotación manual. Opcional.
         identificador: Identificador numérico incremental para trazabilidad del csv.
         uid: Identificador único de 8 caracteres hex.
@@ -42,7 +43,7 @@ class Nota:
     duración: float = field(init=False)
     fuente: str = "BasicPitch"  # Default
     confianza: float | None = None
-    intensidad: int | None = None
+    intensidad: int = 1  # Default
     observaciones: str | None = None
     identificador: int = field(
         default_factory=generar_siguiente_id
@@ -52,7 +53,7 @@ class Nota:
 
     def __post_init__(self):
         # Validaciones para el objeto Nota
-        # TODO: offset < duración audio
+
         errores = []
         if not (MIDI_límite_inferior <= self.pitch <= MIDI_límite_superior):
             errores.append(f"pitch ({self.pitch}) fuera de rango MIDI [0-127]")
@@ -62,14 +63,22 @@ class Nota:
             errores.append(f"offset ({self.offset}) debe ser > 0")
         if self.offset <= self.onset:
             errores.append(f"offset ({self.offset}) debe ser > onset ({self.onset})")
+
+        if self.intensidad is None or not (
+            MIDI_límite_inferior <= self.intensidad <= MIDI_límite_superior
+        ):
+            errores.append(f"intensidad ({self.intensidad}) fuera de rango [0-127]")
         if self.confianza is not None and not (0.0 <= self.confianza <= 1.0):
-            errores.append(f"confianza {self.confianza} fuera de rango [0, 1]")
+            errores.append(f"confianza {self.confianza} fuera de rango [0.0-1.0]")
 
         if errores:
             raise NotaValidationError("\n- " + "\n- ".join(errores))
 
         # Calcular atributos derivados
-        object.__setattr__(self, "duración", self.offset - self.onset)
+        self.duración = self.offset - self.onset
+
+        if self.confianza is None:
+            self.confianza = self.intensidad / MIDI_límite_superior
 
 
 class NotaValidationError(ValueError):

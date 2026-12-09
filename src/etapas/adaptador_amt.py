@@ -104,7 +104,9 @@ class AdaptadorBasicPitch:
                     start_time = float(row["start_time_s"])
                     end_time = float(row["end_time_s"])
                     pitch_midi = int(row["pitch_midi"])
-                    velocity = int(row["velocity"])
+                    velocity = int(
+                        row["velocity"]
+                    )  # En BasicPith este valor se calcula como: velocity=int(np.round(127 * amplitude))
 
                     notas.append(
                         Nota(

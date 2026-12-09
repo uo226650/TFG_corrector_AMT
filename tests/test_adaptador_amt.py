@@ -24,16 +24,16 @@ from src.etapas.adaptador_amt import (
 class TestObtenerAdaptadorAmt:
     def test_nombre_válido_retorna_adaptador(self):
         """TODO: identificador del caso de prueba:
-        'basicpitch' retorna instancia de AdaptadorBasicPitch."""
+        'basic_pitch' retorna instancia de AdaptadorBasicPitch."""
 
-        adaptador = _obtener_adaptador_amt("basicpitch")
+        adaptador = _obtener_adaptador_amt("basic_pitch")
         assert isinstance(adaptador, AdaptadorBasicPitch)
 
     def test_nombre_mayúsculas_retorna_adaptador(self):
         """TODO: identificador del caso de prueba:
         El nombre se convierte a minúsculas."""
 
-        adaptador = _obtener_adaptador_amt("BasicPitch")
+        adaptador = _obtener_adaptador_amt("Basic_Pitch")
         assert isinstance(adaptador, AdaptadorBasicPitch)
         assert adaptador.nombre == AdaptadorBasicPitch.nombre
 
@@ -44,7 +44,7 @@ class TestObtenerAdaptadorAmt:
         with pytest.raises(AdaptadorNoEncontradoError) as exc_info:
             _obtener_adaptador_amt("adaptador_inexistente")
         assert "adaptador_inexistente" in str(exc_info.value)
-        assert "basicpitch" in str(exc_info.value)  # Adaptadores válidos
+        assert "basic_pitch" in str(exc_info.value)  # Adaptadores válidos
 
 
 class TestRegistroAdaptadores:
@@ -196,11 +196,11 @@ class TestCSVaNotas:
 
         ruta_csv = tmp_path / "transcripcion.csv"
 
-        cabecera = ["start_time_s", "end_time_s", "pitch_midi"]
+        cabecera = ["start_time_s", "end_time_s", "pitch_midi", "velocity"]
         eventos = [
-            ["0.0", "1.0", "60"],
-            ["0.5", "1.5", "62"],
-            ["1.0", "2.0", "64"],
+            ["0.0", "1.0", "60", "73"],
+            ["0.5", "1.5", "62", "73"],
+            ["1.0", "2.0", "64", "73"],
         ]
 
         with open(ruta_csv, mode="w", newline="", encoding="utf-8") as f:
@@ -242,15 +242,15 @@ class TestCSVaNotas:
 
         ruta_csv = tmp_path / "transcripcion_con_errores.csv"
 
-        cabecera = ["start_time_s", "end_time_s", "pitch_midi"]
+        cabecera = ["start_time_s", "end_time_s", "pitch_midi", "velocity"]
         eventos = [
-            ["0.0", "1.0", "60"],  # Nota válida
+            ["0.0", "1.0", "60", "73"],  # Nota válida
             [
                 "0.5",
                 "1.5",
                 "invalido",
             ],  # ValueError en el pitch
-            ["1.0", "2.0", "64"],  # Nota válida
+            ["1.0", "2.0", "64", "73"],  # Nota válida
         ]
 
         with open(ruta_csv, mode="w", newline="", encoding="utf-8") as f:
