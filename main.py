@@ -79,8 +79,10 @@ def transcribir(
     ruta_audio: Path,
     adaptador_amt_nombre: str,
     ejecucion: EjecucionExperimental,
-) -> tuple[Transcripción, Transcripción]:
-
+) -> tuple[Path, Path]:
+    """
+    Returns:
+        Tupla (ruta_ts_normalizada, ruta_ts_corregida)"""
     # Etapa 1: Carga y validación del archivo de audio
     try:
         cargar_audio(Path(ruta_audio))
@@ -99,7 +101,7 @@ def transcribir(
 
     # Etapa 3: Conversión a formato interno
     try:
-        ts_normalizada = convertir_formato(
+        ts_normalizada, ruta_ts_normalizada = convertir_formato(
             ts_inicial_ruta, adaptador_ts, ejecucion.config
         )
     except TranscripcionVacíaError as e:
@@ -107,9 +109,9 @@ def transcribir(
         sys.exit(1)  # Cambiar si se procesan lotes
 
     # Etapa 4: Corrección de la transcripción inicial
-    ts_corregida = corregir_transcripción(ts_normalizada, ejecucion)
+    ts_corregida, ruta_ts_corregida = corregir_transcripción(ts_normalizada, ejecucion)
 
-    return ts_normalizada, ts_corregida
+    return ruta_ts_normalizada, ruta_ts_corregida
 
 
 def evaluar(

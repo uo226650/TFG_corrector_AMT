@@ -8,8 +8,9 @@ Motor que aplica reglas de corrección sobre la transcripción inicial.
 
 import logging
 import os
+from pathlib import Path
 
-from src.dominio.ejecucion_experimental import Ediciones, EjecucionExperimental
+from src.dominio.ejecucion_experimental import EjecucionExperimental
 from src.dominio.transcripción import Transcripción
 from src.etapas.corrector.reglas_correccion import (
     ReglaEliminaciónSolapamientos,
@@ -29,7 +30,7 @@ REGISTRO_REGLAS = {
 
 def corregir_transcripción(
     ts_normalizada: Transcripción, ejecucion: EjecucionExperimental
-) -> Transcripción:
+) -> tuple[Transcripción, Path]:
     """
     Aplica reglas de corrección a una transcripción:
         - Aplica únicamente reglas activas.
@@ -42,6 +43,7 @@ def corregir_transcripción(
 
     Returns:
         ts_actual: Transcripción corregida resultante de aplicar todas las reglas activas.
+        ruta_ts_corregida: ruta del archivo csv que almacena la transcripción final corregida.
 
     Raises:
         ReglaNoEncontradaError: Si el nombre no está registrado en REGISTRO_REGLAS.
@@ -104,7 +106,7 @@ def corregir_transcripción(
         ts_corregida_ruta,
         reglas_activas,
     )
-    return ts_actual
+    return ts_actual, ts_corregida_ruta
 
 
 class ReglaNoEncontradaError(Exception):

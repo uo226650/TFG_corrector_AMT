@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 def convertir_formato(
     ts_inicial_ruta: Path, adaptador: AdaptadorAMT, config: GlobalConfig
-) -> Transcripción:
+) -> tuple[Transcripción, Path]:
     """
     Normaliza una transcripción bruta al formato interno:
         - Ordena eventos por onset, si dos eventos tienen el mismo onset ordena por pitch.
@@ -33,6 +33,7 @@ def convertir_formato(
 
     Returns:
         ts_normalizada: Transcripción normalizada al formato interno.
+        ruta_ts_normalizada: ruta del archivo csv que almacena la transcripción inicial normalizada.
 
     Raises:
         TranscripcionVacíaError: si la transcripción bruta para normalizar es una secuencia vacía.
@@ -83,4 +84,4 @@ def convertir_formato(
         ts_normalizada.pitch_min,
         ts_normalizada.pitch_max,
     )
-    return ts_normalizada
+    return ts_normalizada, ts_normalizada_ruta
