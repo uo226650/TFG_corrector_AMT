@@ -82,7 +82,7 @@ class TestConvertirFormato:
 
             assert len(resultado.notas) == 0
 
-        with caplog.at_level("WARNING"):
+        with caplog.at_level("ERROR"):
             assert "contiene 0 notas válidas" in caplog.text
 
         ruta_salida_esperada = config_test.ruta_ts_normalizada / "BasicPitch"

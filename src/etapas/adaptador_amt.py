@@ -103,7 +103,7 @@ class AdaptadorBasicPitch:
 
             # Validaciones
             if not reader.fieldnames:
-                logger.error("[CONVERSOR] El archivo CSV está vacío: %s", ruta_csv)
+                logger.warning("[CONVERSOR] El archivo CSV está vacío: %s", ruta_csv)
                 return notas
 
             columnas_faltantes = COLUMNAS_OBLIGATORIAS_BP - set(reader.fieldnames)

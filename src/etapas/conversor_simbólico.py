@@ -43,7 +43,7 @@ def convertir_formato(
     notas_inicial = adaptador.csv_a_notas(ts_inicial_ruta)
 
     if not notas_inicial:
-        logger.warning("[CONVERSOR] %s contiene 0 notas válidas", ts_inicial_ruta)
+        logger.error("[CONVERSOR] %s contiene 0 notas válidas", ts_inicial_ruta)
         raise TranscripcionVacíaError(
             f"La transcripción inicial `{ts_inicial_ruta.name}` no tiene eventos de nota."
         )

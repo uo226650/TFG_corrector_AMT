@@ -313,13 +313,15 @@ class TestCSVaNotas:
         assert "Descartada Fila[3]" in caplog.records[0].message
         assert "Descartada Fila[4]" in caplog.records[1].message
 
-    def test_csv_vacio_registra_error_y_devuelve_lista_vacia(self, config_test, caplog):
+    def test_csv_a_notas_vacio_registra_advertencia_y_devuelve_lista_vacia(
+        self, config_test, caplog
+    ):
         ts_inicial_ruta = config_test.ruta_ts_inicial / "vacio.csv"
         ts_inicial_ruta.touch()
 
         adaptador = AdaptadorBasicPitch()
 
-        with caplog.at_level("ERROR"):
+        with caplog.at_level("WARNING"):
             notas = adaptador.csv_a_notas(ts_inicial_ruta)
 
         assert notas == []
