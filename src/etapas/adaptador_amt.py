@@ -19,6 +19,7 @@ from src.config import GlobalConfig
 from src.dominio.nota import Nota, reiniciar_contador_nota
 
 DEFAULT_ADAPTADOR_AMT = "basic_pitch"
+COLUMNAS_OBLIGATORIAS_BP = {"start_time_s", "end_time_s", "pitch_midi", "velocity"}
 
 # Crea logger para el adaptador AMT externo
 logger = logging.getLogger(__name__)
@@ -99,6 +100,24 @@ class AdaptadorBasicPitch:
             notas = []
             reiniciar_contador_nota()
             reader = csv.DictReader(ts_inicial)
+
+            # Validaciones
+            if not reader.fieldnames:
+                logger.error("[CONVERSOR] El archivo CSV está vacío: %s", ruta_csv)
+                return notas
+
+            columnas_faltantes = COLUMNAS_OBLIGATORIAS_BP - set(reader.fieldnames)
+            if columnas_faltantes:
+                logger.error(
+                    "[CONVERSOR] Cabecera inválida en CSV '%s'. Faltan columnas: %s ",
+                    ruta_csv,
+                    ", ".join(columnas_faltantes),
+                )
+                raise ValueError(
+                    f"Cabecera CSV inválida. Columnas encontradas: {reader.fieldnames}"
+                )
+
+            # Procesamiento
             for num, row in enumerate(reader, start=2):
                 try:
                     start_time = float(row["start_time_s"])
@@ -117,7 +136,7 @@ class AdaptadorBasicPitch:
                             intensidad=velocity,
                         )
                     )
-                except ValueError as e:
+                except (ValueError, TypeError) as e:
                     logger.warning(
                         "[CONVERSOR] \nDescartada Fila[%d] raw=%s \nMotivo: %s",
                         num,

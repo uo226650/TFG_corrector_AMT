@@ -79,7 +79,9 @@ def corregir_transcripción(
             os.makedirs(ts_dirname, exist_ok=True)
             ts_regla_ruta = ts_dirname / ts_actual.ruta_origen.name
             # Exportar transcripción intermedia
-            ts_actual.exportar_a_csv(ts_regla_ruta)
+            ts_actual.exportar_a_csv(
+                ts_regla_ruta
+            )  # TODO: controlar excepción si tras las correcciones la transcripción quedase vacía
             logger.info(
                 "[CORRECTOR] Exportada transcripción (%s) resultante de aplicar la regla '%s'",
                 ts_regla_ruta,
@@ -94,7 +96,9 @@ def corregir_transcripción(
 
     # Exportar transcripción corregida final
     ts_corregida_ruta = config_global.ruta_ts_corregida / ts_actual.ruta_origen.name
-    ts_actual.exportar_a_csv(ts_corregida_ruta)
+    ts_actual.exportar_a_csv(
+        ts_corregida_ruta
+    )  # TODO: controlar excepción si tras las correcciones la transcripción quedase vacía
     logger.info(
         "[CORRECTOR] Exportada transcripción final (%s) resultante de aplicar las reglas '%s'",
         ts_corregida_ruta,

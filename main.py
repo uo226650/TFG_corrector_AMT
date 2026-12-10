@@ -5,7 +5,7 @@ from pathlib import Path
 
 from src.config import cargar_config_yaml
 from src.dominio.ejecucion_experimental import EjecucionExperimental
-from src.dominio.transcripción import Transcripción
+from src.dominio.transcripción import TranscripcionVacíaError, Transcripción
 from src.etapas.adaptador_amt import (
     DEFAULT_ADAPTADOR_AMT,
     REGISTRO_ADAPTADORES,
@@ -93,12 +93,18 @@ def transcribir(
         ts_inicial_ruta, adaptador_ts = transcribir_audio(
             Path(ruta_audio), adaptador_amt_nombre, ejecucion.config
         )
-    except FileNotFoundError as e:
+    except (FileNotFoundError, ValueError) as e:
         logger.critical("[PIPELINE] %s", e)
         sys.exit(1)  # Salida controlada, no se puede continuar con la canalización
 
     # Etapa 3: Conversión a formato interno
-    ts_normalizada = convertir_formato(ts_inicial_ruta, adaptador_ts, ejecucion.config)
+    try:
+        ts_normalizada = convertir_formato(
+            ts_inicial_ruta, adaptador_ts, ejecucion.config
+        )
+    except TranscripcionVacíaError as e:
+        logger.critical("[PIPELINE] %s", e)
+        sys.exit(1)  # Cambiar si se procesan lotes
 
     # Etapa 4: Corrección de la transcripción inicial
     ts_corregida = corregir_transcripción(ts_normalizada, ejecucion)

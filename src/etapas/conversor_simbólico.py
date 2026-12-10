@@ -33,6 +33,9 @@ def convertir_formato(
 
     Returns:
         ts_normalizada: Transcripción normalizada al formato interno.
+
+    Raises:
+        TranscripcionVacíaError: si la transcripción bruta para normalizar es una secuencia vacía.
     """
 
     logger.info("[CONVERSOR] Conviertiendo tabla %s a formato interno", ts_inicial_ruta)
@@ -41,13 +44,16 @@ def convertir_formato(
 
     if not notas_inicial:
         logger.warning("[CONVERSOR] %s contiene 0 notas válidas", ts_inicial_ruta)
+        raise TranscripcionVacíaError(
+            f"La transcripción inicial `{ts_inicial_ruta.name}` no tiene eventos de nota."
+        )
 
     # Ordena eventos
     notas_ordenadas = sorted(notas_inicial, key=lambda n: (n.onset, n.pitch))
 
     # Reasigna identificadores
-    for idx, nota in enumerate(notas_ordenadas):
-        nota.identificador = idx + 1
+    for idx, nota in enumerate(notas_ordenadas, start=1):
+        nota.identificador = idx
 
     # Genera estructura interna
     ts_normalizada = Transcripción(notas=notas_ordenadas, ruta_origen=ts_inicial_ruta)
@@ -58,13 +64,7 @@ def convertir_formato(
     ts_normalizada_ruta = ts_dirname / ts_inicial_ruta.name
 
     # Exporta a csv
-    try:
-        columnas = ts_normalizada.exportar_a_csv(ts_normalizada_ruta)
-    except TranscripcionVacíaError:
-        columnas = [f.name for f in fields(Nota)]
-        logger.warning(
-            "[CONVERSOR] Exportando transcripción vacía: %s", ts_normalizada_ruta
-        )
+    columnas = ts_normalizada.exportar_a_csv(ts_normalizada_ruta)
 
     # Registra datos de la etapa
     logger.info(
