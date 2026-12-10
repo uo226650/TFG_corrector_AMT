@@ -33,7 +33,7 @@ class EjecucionExperimental:
     """
     Almacena la configuración de entrada, las ediciones y las métricas asociadas a una ejecución."""
 
-    nombre_archivo_audio: str | None = None
+    nombre_archivo_audio: str = "sin audio"
     config: GlobalConfig = field(default_factory=GlobalConfig)
     uuid: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
 

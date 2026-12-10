@@ -4,6 +4,7 @@ pipeline:
   dir_ts_inicial: "data/ts_inicial"
   dir_ts_normalizada: "data/ts_normalizada"
   dir_ts_corregida: "data/ts_corregida"
+  dir_resultados: "results"
 
 # Configuración específica
 ##  Etapa 4 (Corrector)
@@ -13,4 +14,4 @@ corrector:
     - "fusión_proximidad"
   umbrales:
     fusión_proximidad: 
-      max_gap: 0.08
+      max_gap: 0.05

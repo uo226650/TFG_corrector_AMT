@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 from pathlib import Path
 
 import mir_eval
@@ -12,6 +13,7 @@ Etapa 5. Evaluador.
 Calcula métricas.
 Compara la transcripción inicial con una referencia manual.
 Compara la transcripción corregida con una referencia manual.
+Calcula la variación en las métricas de la transcripción inicial a la corregida.
 """
 
 """
@@ -23,26 +25,55 @@ logger = logging.getLogger(__name__)
 
 
 def evaluar_transcripciones(
-    ruta_transcripcion: Path, ruta_refmanual: Path, ejecucion: EjecucionExperimental
+    ruta_ts_normalizada: Path,
+    ruta_ts_corregida: Path,
+    ruta_refmanual: Path,
+    ejecucion: EjecucionExperimental,
 ):
+    """Compara transcripción inicial y corregida contra la referencia manual y guarda resultados."""
+
     logger.info("[EVALUADOR] Cargando referencia manual (%s)", ruta_refmanual)
 
     refmanual = pd.read_csv(ruta_refmanual)
     # TODO: validar si es formato común interno
+    # TODO: validar si es formato soportado (csv)
 
-    ts_corregida = pd.read_csv(ruta_transcripcion)
+    ts_inicial = pd.read_csv(ruta_ts_normalizada)
+    ts_corregida = pd.read_csv(ruta_ts_corregida)
 
+    resultado_inicial = calcular_métricas(
+        refmanual, ts_inicial, ruta_refmanual, ruta_ts_normalizada
+    )
+
+    resultado_corregida = calcular_métricas(
+        refmanual, ts_corregida, ruta_refmanual, ruta_ts_corregida
+    )
+
+    variación = _calcular_variación(resultado_inicial, resultado_corregida)
     logger.info(
-        "[EVALUADOR] Evaluando transcripción (%s) frente a referencia (%s)",
-        ruta_transcripcion,
+        "[EVALUADOR] Comparativa (corregida vs inicial): %s",
+        _formatear_dict_variación(variación),
+    )
+
+    _exportar_y_almacenar_resultados(
+        resultado_inicial,
+        resultado_corregida,
+        variación,
+        ejecucion,
+        ruta_ts_normalizada,
+        ruta_ts_corregida,
         ruta_refmanual,
     )
-    calcular_métricas(refmanual, ts_corregida)
+
+    return {"inicial": resultado_inicial, "corregida": resultado_corregida}
 
 
 def calcular_métricas(
-    datos_referencia: pd.DataFrame, datos_transcripción: pd.DataFrame
-):
+    datos_referencia: pd.DataFrame,
+    datos_transcripción: pd.DataFrame,
+    ruta_refmanual: Path,
+    ruta_transcripción: Path,
+) -> dict[str, float]:
     """Llama a la función mir_eval.transcription.evaluate
 
     Devuelve:
@@ -51,6 +82,12 @@ def calcular_métricas(
     'Onset_Precision', 'Onset_Recall', 'Onset_F-measure',
     'Offset_Precision', 'Offset_Recall', 'Offset_F-measure'
     """
+
+    logger.info(
+        "[EVALUADOR] Evaluando transcripción (%s) frente a referencia (%s)",
+        ruta_transcripción,
+        ruta_refmanual,
+    )
 
     # mir_eval espera arrays de numpy
     # necesita los tiempos (instante de inicio, instante de finalización) y los pitch (frecuencia o MIDI)
@@ -70,3 +107,68 @@ def calcular_métricas(
         "[EVALUADOR] Resultados: %s",
         json.dumps(scores),
     )
+    return scores
+
+
+def _calcular_variación(
+    metricas_inicial: dict[str, float], metricas_corregida: dict[str, float]
+) -> dict[str, float]:
+    """Calcula la diferencia para cada métrica."""
+
+    variación = {}
+
+    for k in metricas_inicial:
+        if k in metricas_corregida:
+            valor_inicial = metricas_inicial[k]
+            valor_corregido = metricas_corregida[k]
+            variación[k] = float(valor_corregido - valor_inicial)
+    return variación
+
+
+def _formatear_dict_variación(
+    variación: dict[str, float],
+) -> str:
+    """Formatea diccionario de variaciones para el log."""
+    if not variación:
+        return "(sin variaciones)"
+
+    return ", ".join(f"{k}={v:+.4}" for k, v in variación.items())
+
+
+def _exportar_y_almacenar_resultados(
+    resultado_ts_inicial: dict[str, float],
+    resultado_ts_corregida: dict[str, float],
+    variación: dict[str, float],
+    ejecucion: EjecucionExperimental,
+    ruta_ts_normalizada: Path,
+    ruta_ts_corregida: Path,
+    ruta_refmanual: Path,
+):
+    """Guarda métricas comparativas en formato JSON."""
+    # Directorio para guardar la salida
+    result_dirname = ejecucion.config.ruta_resultados / ejecucion.nombre_archivo_audio
+    os.makedirs(result_dirname, exist_ok=True)
+    resultados_ruta = result_dirname / ejecucion.uuid
+
+    payload: dict = {
+        "evaluacion": {
+            "inicial": {
+                "ruta_transcripcion": str(ruta_ts_normalizada),
+                "ruta_refmanual": str(ruta_refmanual),
+                "metricas": resultado_ts_inicial,
+            },
+            "corregida": {
+                "ruta_transcripcion": str(ruta_ts_corregida),
+                "ruta_refmanual": str(ruta_refmanual),
+                "metricas": resultado_ts_corregida,
+            },
+            "variación": variación,
+        }
+    }
+
+    resultados_ruta.write_text(
+        json.dumps(payload, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    ejecucion.metricas_evaluacion = payload

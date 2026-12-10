@@ -33,9 +33,10 @@ def main(args: argparse.Namespace):
     # Ejecución del comando seleccionado por CLI
     try:
         if args.evaluar:
-            csv_transcripcion = _validar_csv(args.csv, "--csv")
+            csv_ts_inicial = _validar_csv(args.csv_ini, "--csv_ini")
+            csv_ts_final = _validar_csv(args.csv_final, "--csv_final")
             csv_referencia = _validar_csv(args.ref, "--ref")
-            evaluar(csv_transcripcion, csv_referencia, ejecucion)
+            evaluar(csv_ts_inicial, csv_ts_final, csv_referencia, ejecucion)
             return
 
         ruta_audio = _prep_ejecucion(args, ejecucion)
@@ -45,7 +46,9 @@ def main(args: argparse.Namespace):
             return
 
         # --run o nada
-        csv_referencia = _validar_csv(args.ref, "--ref")
+        csv_referencia = _validar_csv(
+            args.ref, "--ref"
+        )  # TODO: modificar para poder ejecutar sin referencia manual (opcional)
         flujo_completo(ruta_audio, args.amt, csv_referencia, ejecucion)
 
         logger.info("[PIPELINE] Canalización completada sin paradas")
@@ -60,19 +63,13 @@ def flujo_completo(
     ruta_refmanual: Path,
     ejecucion: EjecucionExperimental,
 ):
-    ts_inicial_normalizada, ts_corregida = transcribir(
+    ruta_ts_normalizada, ruta_ts_corregida = transcribir(
         ruta_audio, adaptador_amt_nombre, ejecucion
     )
 
-    ruta_ts_corregida = Path(
-        f"{ejecucion.config.dir_ts_corregida}/{ejecucion.nombre_archivo_audio}_{adaptador_amt_nombre}.csv"
-    )
-
-    ruta_ts_inicial_normalizada = Path(
-        f"{ejecucion.config.dir_ts_normalizada}/{adaptador_amt_nombre}/{ejecucion.nombre_archivo_audio}_{adaptador_amt_nombre}.csv"
-    )
-
-    evaluar(ruta_ts_corregida, ruta_refmanual, ejecucion)
+    evaluar(
+        ruta_ts_normalizada, ruta_ts_corregida, ruta_refmanual, ejecucion
+    )  # TODO: dónde validar contenido refmanual
 
 
 def transcribir(
@@ -115,10 +112,15 @@ def transcribir(
 
 
 def evaluar(
-    ruta_transcripcion: Path, ruta_refmanual: Path, ejecucion: EjecucionExperimental
+    ruta_ts_inicial: Path,
+    ruta_ts_corregida: Path,
+    ruta_refmanual: Path,
+    ejecucion: EjecucionExperimental,
 ):
     # Etapa 5: Generación de métricas
-    evaluar_transcripciones(ruta_transcripcion, ruta_refmanual, ejecucion)
+    evaluar_transcripciones(
+        ruta_ts_inicial, ruta_ts_corregida, ruta_refmanual, ejecucion
+    )
 
     # Etapa 6: Generación de informes
     generar_informe(ejecucion)
@@ -162,7 +164,7 @@ def _make_parser() -> argparse.ArgumentParser:
     grupo.add_argument(
         "--evaluar",
         action="store_true",
-        help="Solo evaluar transcripción (--csv) frente a referencia (--ref)",
+        help="No transcribe. Compara transcripciones (--csv_ini) y (--csv_final) frente a referencia (--ref)",
     )
     grupo.add_argument("--run", action="store_true", help="Pipeline completa")
 
@@ -175,7 +177,13 @@ def _make_parser() -> argparse.ArgumentParser:
         help="Selección del motor AMT",
     )
     parser.add_argument(
-        "--csv",
+        "--csv_ini",
+        type=Path,
+        nargs="?",
+        help="CSV de transcripción a evaluar (requerido en --evaluar)",
+    )
+    parser.add_argument(
+        "--csv_final",
         type=Path,
         nargs="?",
         help="CSV de transcripción a evaluar (requerido en --evaluar)",

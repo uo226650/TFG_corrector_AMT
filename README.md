@@ -45,7 +45,7 @@ uv run python main.py data/audio/melodía.mp3 --amt madmom --ref data/ref_manual
 Opcionalmente se podrán incluir las siguientes flags para ejecutar etapas específicas de la pipeline por separado:
 
 * **`--transcribir`** para ejecutar únicamente la transcripción de un audio. Requiere `audio`
-* **`--evaluar`** para ejecutar únicamente el evaluador.  Requiere `--csv` y `--ref`; no requiere `audio`
+* **`--evaluar`** para ejecutar únicamente el evaluador.  Requiere `--csv_ini`, `--csv_final` y `--ref`; no requiere `audio`
 * **`--run`** para ejecutar la pipeline completa (comportamiento por defecto si no se incluye ningún comando). Requiere `--ref` y `audio`
 
 
@@ -53,7 +53,8 @@ Si no se indica un comando explícito (`--transcribir` o `--evaluar`) el sistema
 
 Argumentos:
 
-* **`--csv`**: Ruta al CSV que contiene la transcripción a evaluar (requerido en `--evaluar`).
+* **`--csv_ini`**: Ruta al CSV que contiene la transcripción inicial a evaluar (requerido en `--evaluar`).
+* **`--csv_final`**: Ruta al CSV que contiene la transcripción final a evaluar (requerido en `--evaluar`).
 * **`--ref`**: Ruta al CSV de referencia manual (requerido en el flujo completo/`--run` y en `--evaluar`).
 
 Para más ayuda:

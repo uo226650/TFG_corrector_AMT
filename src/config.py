@@ -19,6 +19,7 @@ class GlobalConfig:
     dir_ts_inicial: str = "data/ts_inicial"
     dir_ts_normalizada: str = "data/ts_normalizada"
     dir_ts_corregida: str = "data/ts_corregida"
+    dir_resultados: str = "results"
     corrector: ConfigCorrector = field(default_factory=ConfigCorrector)
 
     @property
@@ -36,6 +37,10 @@ class GlobalConfig:
     @property
     def ruta_ts_corregida(self) -> Path:
         return self.root_dir / self.dir_ts_corregida
+
+    @property
+    def ruta_resultados(self) -> Path:
+        return self.root_dir / self.dir_resultados
 
 
 def cargar_config_yaml(ruta_yaml: Path, root_dir: Path) -> GlobalConfig:
