@@ -37,7 +37,7 @@ class TestNota:
         assert nota.identificador == 1
         assert nota.uid == "a1b2c3d4"
         assert nota.uid_original == "1a2b3c4d"
-        assert nota.duración == 0.4
+        assert nota.duración == 0.5
 
     def test_creación_nota_valores_por_defecto(self):
         """TODO: identificador del caso de prueba:

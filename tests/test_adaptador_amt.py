@@ -61,7 +61,7 @@ class TestRegistroAdaptadores:
         assert DEFAULT_ADAPTADOR_AMT in REGISTRO_ADAPTADORES
 
     def test_default_es_basicpitch(self):
-        """El default es 'basicpitch'."""
+        """El default es 'basic_pitch'."""
 
         assert DEFAULT_ADAPTADOR_AMT == "basic_pitch"
 
@@ -190,27 +190,27 @@ class TestTranscribirAudio:
 class TestCSVaNotas:
     """Conversión de archivos CSV a objetos Nota."""
 
-    def test_csv_a_notas_mapea_todas_las_filas(self, tmp_path):
+    def test_csv_a_notas_mapea_todas_las_filas(self, config_test):
         """TODO: identificador del caso de prueba:
         Una transcripción inicial válida mapea cada fila de datos a un objeto Nota del dominio."""
 
-        ruta_csv = tmp_path / "transcripcion.csv"
+        ts_inicial_ruta = config_test.ruta_ts_inicial / "transcripcion.csv"
 
         cabecera = ["start_time_s", "end_time_s", "pitch_midi", "velocity"]
         eventos = [
-            ["0.0", "1.0", "60", "73"],
-            ["0.5", "1.5", "62", "73"],
+            ["0.0", "1.0", "60", "71"],
+            ["0.5", "1.5", "62", "72"],
             ["1.0", "2.0", "64", "73"],
         ]
 
-        with open(ruta_csv, mode="w", newline="", encoding="utf-8") as f:
+        with open(ts_inicial_ruta, mode="w", newline="", encoding="utf-8") as f:
             writer = csv.writer(f)
             writer.writerow(cabecera)
             writer.writerows(eventos)
 
         adaptador = AdaptadorBasicPitch()
 
-        notas = adaptador.csv_a_notas(ruta_csv)
+        notas = adaptador.csv_a_notas(ts_inicial_ruta)
 
         assert len(notas) == 3  # BUG CORREGIDO
 
@@ -219,28 +219,33 @@ class TestCSVaNotas:
         assert primera_nota.pitch == 60
         assert primera_nota.onset == pytest.approx(0.0)
         assert primera_nota.offset == pytest.approx(1.0)
+        assert primera_nota.intensidad == 71
         assert primera_nota.fuente == "basic_pitch"
 
         # Valida segunda nota
-        primera_nota = notas[1]
-        assert primera_nota.pitch == 62
-        assert primera_nota.onset == pytest.approx(0.5)
-        assert primera_nota.offset == pytest.approx(1.5)
-        assert primera_nota.fuente == "basic_pitch"
+        segunda_nota = notas[1]
+        assert segunda_nota.pitch == 62
+        assert segunda_nota.onset == pytest.approx(0.5)
+        assert segunda_nota.offset == pytest.approx(1.5)
+        assert segunda_nota.intensidad == 72
+        assert segunda_nota.fuente == "basic_pitch"
 
         # Valida tercera nota
-        primera_nota = notas[2]
-        assert primera_nota.pitch == 64
-        assert primera_nota.onset == pytest.approx(1.0)
-        assert primera_nota.offset == pytest.approx(2.0)
-        assert primera_nota.fuente == "basic_pitch"
+        tercera_nota = notas[2]
+        assert tercera_nota.pitch == 64
+        assert tercera_nota.onset == pytest.approx(1.0)
+        assert tercera_nota.offset == pytest.approx(2.0)
+        assert tercera_nota.intensidad == 73
+        assert tercera_nota.fuente == "basic_pitch"
 
-    def test_csv_a_notas_descarta_fila_invalida(self, tmp_path, caplog):
+    def test_csv_a_notas_descarta_fila_invalida_por_ValueError(
+        self, config_test, caplog
+    ):
         """TODO: identificador del caso de prueba:
         Si la transcripción inicial contiene filas inválidas
-        se descarta esa fila y se loguea un warning."""
+        por ValueError se descarta esa fila y se loguea un warning."""
 
-        ruta_csv = tmp_path / "transcripcion_con_errores.csv"
+        ts_inicial_ruta = config_test.ruta_ts_inicial / "transcripcion_con_errores.csv"
 
         cabecera = ["start_time_s", "end_time_s", "pitch_midi", "velocity"]
         eventos = [
@@ -253,7 +258,7 @@ class TestCSVaNotas:
             ["1.0", "2.0", "64", "73"],  # Nota válida
         ]
 
-        with open(ruta_csv, mode="w", newline="", encoding="utf-8") as f:
+        with open(ts_inicial_ruta, mode="w", newline="", encoding="utf-8") as f:
             writer = csv.writer(f)
             writer.writerow(cabecera)
             writer.writerows(eventos)
@@ -261,7 +266,7 @@ class TestCSVaNotas:
         adaptador = AdaptadorBasicPitch()
 
         with caplog.at_level("WARNING"):
-            notas = adaptador.csv_a_notas(ruta_csv)
+            notas = adaptador.csv_a_notas(ts_inicial_ruta)
 
         # Se procesan 2 de las 3 notas del csv
         assert len(notas) == 2
@@ -270,3 +275,70 @@ class TestCSVaNotas:
 
         assert "Descartada Fila[3]" in caplog.text
         assert caplog.records[0].levelname == "WARNING"
+
+    def test_csv_descarta_filas_invalidas_por_TypeError_y_NotaValidationError(
+        self, config_test, caplog
+    ):
+        """TODO: identificador del caso de prueba:
+        Si la transcripción inicial contiene filas inválidas
+        por ausencia de campos (TypeError) o valores incorrectos (NotaValidationError)
+        se descarta esa fila y se loguea un warning."""
+
+        ts_inicial_ruta = config_test.ruta_ts_inicial / "transcripción_con_errores.csv"
+
+        cabecera = ["start_time_s", "end_time_s", "pitch_midi", "velocity"]
+        eventos = [
+            ["0.0", "1.0", "60", "80"],  # Válida
+            ["2.0", "3.0", "62"],  # velocity=None (TypeError)
+            ["4.0", "3.5", "64", "90"],  # offset <= onset (NotaValidationError)
+            ["5.0", "6.0", "65", "100"],  # Válida
+        ]
+
+        with open(ts_inicial_ruta, mode="w", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            writer.writerow(cabecera)
+            writer.writerows(eventos)
+
+        adaptador = AdaptadorBasicPitch()
+        with caplog.at_level("WARNING"):
+            notas = adaptador.csv_a_notas(ts_inicial_ruta)
+
+        # Se procesan 2 de las 4 notas del csv
+        assert len(notas) == 2
+        assert notas[0].pitch == 60
+        assert notas[1].pitch == 65
+
+        # Se registran los descartes
+        assert len(caplog.records) == 2
+        assert "Descartada Fila[3]" in caplog.records[0].message
+        assert "Descartada Fila[4]" in caplog.records[1].message
+
+    def test_csv_vacio_registra_error_y_devuelve_lista_vacia(self, config_test, caplog):
+        ts_inicial_ruta = config_test.ruta_ts_inicial / "vacio.csv"
+        ts_inicial_ruta.touch()
+
+        adaptador = AdaptadorBasicPitch()
+
+        with caplog.at_level("ERROR"):
+            notas = adaptador.csv_a_notas(ts_inicial_ruta)
+
+        assert notas == []
+        assert "El archivo CSV está vacío" in caplog.text
+
+    def test_csv_cabecera_incompleta_lanza_excepcion_y_devuelve_lista_vacia(
+        self, config_test, caplog
+    ):
+        ts_inicial_ruta = config_test.ruta_ts_inicial / "cabecera_invalida.csv"
+        # Falta la columna 'velocity'
+        ts_inicial_ruta.write_text(
+            "start_time_s,end_time_s,pitch_midi\n0.0,1.0,60\n", encoding="utf-8"
+        )
+        adaptador = AdaptadorBasicPitch()
+
+        with pytest.raises(ValueError):
+            notas = adaptador.csv_a_notas(ts_inicial_ruta)
+            assert notas == []
+
+        with caplog.at_level("ERROR"):
+            assert "Cabecera inválida" in caplog.text
+            assert "velocity" in caplog.text

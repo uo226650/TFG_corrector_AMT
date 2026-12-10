@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
+from src.config import GlobalConfig
 from src.dominio.nota import Nota
 from src.dominio.transcripción import Transcripción
 from src.etapas.corrector.corrector import (
@@ -199,3 +200,10 @@ def regla_eliminación_solapamientos():
 @pytest.fixture(scope="session")
 def regla_fusión_proximidad():
     return ReglaFusiónPorProximidad({})
+
+
+@pytest.fixture
+def config_test(tmp_path):
+    config = GlobalConfig(root_dir=tmp_path)
+    config.ruta_ts_inicial.mkdir(parents=True, exist_ok=True)
+    return config
