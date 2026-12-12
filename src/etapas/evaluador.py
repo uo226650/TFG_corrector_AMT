@@ -3,6 +3,7 @@ import logging
 import os
 from pathlib import Path
 
+import librosa
 import mir_eval
 import pandas as pd
 
@@ -90,17 +91,27 @@ def calcular_métricas(
     )
 
     # mir_eval espera arrays de numpy
-    # necesita los tiempos (instante de inicio, instante de finalización) y los pitch (frecuencia o MIDI)
-    est_intervals = datos_transcripción[["onset", "offset"]].to_numpy()
-    est_pitches = datos_transcripción["pitch"].to_numpy()
+    # necesita los tiempos (instante de inicio, instante de finalización) y los pitch (frecuencia Hz)
+    """
+    Notes should be provided in the form of an interval array and a pitch array.
+    The interval array contains two columns, one for note onsets and the second
+    for note offsets (each row represents a single note). The pitch array contains
+    one column with the corresponding note pitch values (one value per note),
+    represented by their fundamental frequency (f0) in Hertz."""
 
-    ref_intervals = datos_referencia[["onset", "offset"]].to_numpy()
-    ref_pitches = datos_referencia["pitch"].to_numpy()
+    est_intervals = datos_transcripción[["onset", "offset"]].to_numpy(dtype=float)
+    est_pitches_MIDI = datos_transcripción["pitch"].to_numpy(dtype=float)
+
+    ref_intervals = datos_referencia[["onset", "offset"]].to_numpy(dtype=float)
+    ref_pitches_MIDI = datos_referencia["pitch"].to_numpy(dtype=float)
+
+    ref_pitches_hz = librosa.midi_to_hz(ref_pitches_MIDI)
+    est_pitches_hz = librosa.midi_to_hz(est_pitches_MIDI)
 
     # Calcula métricas a nivel de nota (note-level)
     # La función transcription.evaluate se encarga de calcular precision, recall y f-measure
     scores = mir_eval.transcription.evaluate(
-        ref_intervals, ref_pitches, est_intervals, est_pitches
+        ref_intervals, ref_pitches_hz, est_intervals, est_pitches_hz
     )
 
     logger.info(
