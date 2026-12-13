@@ -16,15 +16,25 @@ class GlobalConfig:
 
     # Keys del YAML
     dir_audios: str = "data/audio"
-    dir_ts_inicial: str = "data/ts_inicial"
-    dir_ts_normalizada: str = "data/ts_normalizada"
-    dir_ts_corregida: str = "data/ts_corregida"
+    dir_ref_manual: str = "data/ref_manual"
+    dir_base_experimentos: str = "data/experimentos"
+    dir_ts_inicial: str = "ts_inicial"
+    dir_ts_normalizada: str = "ts_normalizada"
+    dir_ts_corregida: str = "ts_corregida"
     dir_resultados: str = "results"
     corrector: ConfigCorrector = field(default_factory=ConfigCorrector)
 
     @property
     def ruta_audios(self) -> Path:
         return self.root_dir / self.dir_audios
+
+    @property
+    def ruta_base_experimentos(self) -> Path:
+        return self.root_dir / self.dir_base_experimentos
+
+    @property
+    def ruta_ref_manual(self) -> Path:
+        return self.root_dir / self.dir_ref_manual
 
     @property
     def ruta_ts_inicial(self) -> Path:

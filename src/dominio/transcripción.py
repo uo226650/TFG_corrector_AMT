@@ -16,6 +16,7 @@ class Transcripción:
 
     Attributes:
         ruta_origen: Apunta al archivo que contiene la transcripción inicial.
+        nombre_archivo_audio: nombre del archivo de audio que generó la transcripción inicial.
         notas: Lista de Notas que componen la transcripción actual.
         num_notas: Número total de notas en esta transcripción.
         duración_sonora: Suma de todas las duraciones de las notas.
@@ -27,6 +28,7 @@ class Transcripción:
     """
 
     ruta_origen: Path
+    nombre_archivo_audio: str
     notas: list[Nota]
     num_notas: int = field(init=False)
     duración_sonora: float = field(init=False)

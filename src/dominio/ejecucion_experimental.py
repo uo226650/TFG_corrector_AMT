@@ -1,6 +1,7 @@
 import logging
 import uuid
 from dataclasses import asdict, dataclass, field
+from datetime import datetime
 
 from logger_config import setup_logging
 from src.config import GlobalConfig
@@ -33,7 +34,7 @@ class EjecucionExperimental:
     """
     Almacena la configuración de entrada, las ediciones y las métricas asociadas a una ejecución."""
 
-    nombre_archivo_audio: str = "sin audio"
+    comando: str | None = None
     config: GlobalConfig = field(default_factory=GlobalConfig)
     uuid: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
 
@@ -45,6 +46,7 @@ class EjecucionExperimental:
 
     def __post_init__(self):
         setup_logging(self.uuid)
+        self.time = datetime.now().astimezone().strftime("%H:%M:%S_(%Y-%m-%d)")
         logger.info("Iniciando ejecución experimental: %s", self.uuid)
 
     def obtener_datos_ejecucion(self) -> dict:

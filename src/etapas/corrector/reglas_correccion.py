@@ -180,7 +180,7 @@ class ReglaFusiónPorProximidad:
 
         Returns:
             transcripción_fusionada: Transcripción que contiene el mismo o menor número de notas que la original, resultante de fusionar notas con el mismo pitch y espacio < umbral.
-            ediciones:
+            ediciones: número de inserciones, borrados y sustituciones derivados de la corrección de la transcripción por esta regla.
         """
         ediciones = Ediciones()
         if transcripción.num_notas == 0:

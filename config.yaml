@@ -1,10 +1,12 @@
 # Configuración global del sistema
 pipeline:
   dir_audios: "data/audio"
-  dir_ts_inicial: "data/ts_inicial"
-  dir_ts_normalizada: "data/ts_normalizada"
-  dir_ts_corregida: "data/ts_corregida"
-  dir_resultados: "results"
+  dir_ref_manual: "data/ref_manual"
+  dir_base_experimentos: "data/experimentos"
+  dir_ts_inicial: "ts_inicial"
+  dir_ts_normalizada: "ts_normalizada"
+  dir_ts_corregida: "ts_corregida"
+  dir_resultados: "resultados"
 
 # Configuración específica
 ##  Etapa 4 (Corrector)

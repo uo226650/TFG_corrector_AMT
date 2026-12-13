@@ -77,9 +77,17 @@ def corregir_transcripción(
             logger.info("[CORRECTOR] Regla '%s' aplicada", nombre_regla)
 
             # Directorio para guardar la salida
-            ts_dirname = config_global.ruta_ts_corregida / nombre_regla
-            os.makedirs(ts_dirname, exist_ok=True)
+            ts_dirname = (
+                config_global.ruta_base_experimentos
+                / ejecucion.uuid
+                / config_global.ruta_ts_corregida
+                #  / nombre_regla
+            )
+            ts_dirname.mkdir(parents=True, exist_ok=True)
             ts_regla_ruta = ts_dirname / ts_actual.ruta_origen.name
+            ts_regla_ruta = (
+                ts_dirname / f"{ts_actual.nombre_archivo_audio}_{nombre_regla}.csv"
+            )
             # Exportar transcripción intermedia
             ts_actual.exportar_a_csv(
                 ts_regla_ruta
@@ -97,7 +105,13 @@ def corregir_transcripción(
             )
 
     # Exportar transcripción corregida final
-    ts_corregida_ruta = config_global.ruta_ts_corregida / ts_actual.ruta_origen.name
+    ts_dirname / f"{ts_actual.nombre_archivo_audio}.csv"
+    ts_corregida_ruta = (
+        config_global.ruta_base_experimentos
+        / ejecucion.uuid
+        / config_global.ruta_ts_corregida
+        / f"{ts_actual.nombre_archivo_audio}_corregida.csv"  # TODO: variable global con el sufijo y extensión
+    )
     ts_actual.exportar_a_csv(
         ts_corregida_ruta
     )  # TODO: controlar excepción si tras las correcciones la transcripción quedase vacía

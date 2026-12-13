@@ -1,11 +1,13 @@
 import argparse
 import logging
+import shlex
+import shutil
 import sys
 from pathlib import Path
 
 from src.config import cargar_config_yaml
 from src.dominio.ejecucion_experimental import EjecucionExperimental
-from src.dominio.transcripción import TranscripcionVacíaError, Transcripción
+from src.dominio.transcripción import TranscripcionVacíaError
 from src.etapas.adaptador_amt import (
     DEFAULT_ADAPTADOR_AMT,
     REGISTRO_ADAPTADORES,
@@ -21,6 +23,7 @@ from src.etapas.gestor_entrada.gestor_entrada import cargar_audio
 logger = logging.getLogger(__name__)
 
 DEFAULT_CONFIG = Path("config.yaml")
+EXTENSION_REFMANUAL = ".csv"
 
 
 def main(args: argparse.Namespace):
@@ -32,32 +35,72 @@ def main(args: argparse.Namespace):
 
     # Ejecución del comando seleccionado por CLI
     try:
-        if args.evaluar:
+        if args.evaluar:  # TODO: que admita directorios
             csv_ts_inicial = _validar_csv(args.csv_ini, "--csv_ini")
             csv_ts_final = _validar_csv(args.csv_final, "--csv_final")
             csv_referencia = _validar_csv(args.ref, "--ref")
-            evaluar(csv_ts_inicial, csv_ts_final, csv_referencia, ejecucion)
+            evaluar(
+                csv_ts_inicial,
+                csv_ts_final,
+                csv_referencia,
+                ejecucion,
+                Path("sin audio / solo evaluar (--evaluar)"),
+            )
             return
 
         ruta_audio = _prep_ejecucion(args, ejecucion)
 
         if args.transcribir:
-            transcribir(args.audio, args.amt, ejecucion)
+            for ruta_audio in _obtener_lista_audios(args.audio):
+                transcribir(ruta_audio, args.amt, ejecucion)
             return
 
         # --run o nada
-        csv_referencia = _validar_csv(
-            args.ref, "--ref"
-        )  # TODO: modificar para poder ejecutar sin referencia manual (opcional)
-        flujo_completo(ruta_audio, args.amt, csv_referencia, ejecucion)
+        # Admitir lotes o archivos únicos
+        pares = _emparejar_audios_con_ref_manual(
+            dir_audios=args.audio, dir_referencias=args.ref, ejecucion=ejecucion
+        )
+        flujo_completo_lote(args.amt, pares, ejecucion)
 
-        logger.info("[PIPELINE] Canalización completada sin paradas")
+        # flujo_completo(ruta_audio, args.amt, csv_referencia, ejecucion)
+
+        logger.info("[PIPELINE] Canalización %s completada sin paradas", ejecucion.uuid)
 
     except (ValueError, FileNotFoundError) as e:
         parser.error(e)
 
 
-def flujo_completo(
+def flujo_completo_lote(
+    adaptador_AMT_nombre: str,
+    pares: list[tuple[Path, Path | None]],
+    ejecucion: EjecucionExperimental,
+) -> None:
+    for ruta_audio, ruta_referencia in pares:
+        if ruta_referencia is None:
+            # TODO: registrar fallos para mostrar en resumen final
+            logger.critical(
+                "[CRITICAL] No se encontró referencia manual para (%s). ",
+                ruta_audio.name,
+            )
+            continue
+
+        try:
+            flujo_completo_archivo(
+                ruta_audio=ruta_audio,
+                adaptador_amt_nombre=adaptador_AMT_nombre,
+                ruta_refmanual=ruta_referencia,
+                ejecucion=ejecucion,
+            )
+        except Exception as exc:
+            # TODO: registrar fallos para mostrar en resumen final
+            logger.critical(
+                "[CRITICAL] Falló la canalización de %s. Error: %s",
+                ruta_audio.stem,
+                exc,
+            )
+
+
+def flujo_completo_archivo(
     ruta_audio: Path,
     adaptador_amt_nombre: str,
     ruta_refmanual: Path,
@@ -68,7 +111,7 @@ def flujo_completo(
     )
 
     evaluar(
-        ruta_ts_normalizada, ruta_ts_corregida, ruta_refmanual, ejecucion
+        ruta_ts_normalizada, ruta_ts_corregida, ruta_refmanual, ejecucion, ruta_audio
     )  # TODO: dónde validar contenido refmanual
 
 
@@ -90,7 +133,7 @@ def transcribir(
     # Etapa 2: Transcripción del audio con herramienta externa
     try:
         ts_inicial_ruta, adaptador_ts = transcribir_audio(
-            Path(ruta_audio), adaptador_amt_nombre, ejecucion.config
+            Path(ruta_audio), adaptador_amt_nombre, ejecucion
         )
     except (FileNotFoundError, ValueError) as e:
         logger.critical("[PIPELINE] %s", e)
@@ -99,14 +142,14 @@ def transcribir(
     # Etapa 3: Conversión a formato interno
     try:
         ts_normalizada, ruta_ts_normalizada = convertir_formato(
-            ts_inicial_ruta, adaptador_ts, ejecucion.config
+            ts_inicial_ruta, adaptador_ts, ejecucion, ruta_audio
         )
     except TranscripcionVacíaError as e:
         logger.critical("[PIPELINE] %s", e)
         sys.exit(1)  # Cambiar si se procesan lotes
 
     # Etapa 4: Corrección de la transcripción inicial
-    ts_corregida, ruta_ts_corregida = corregir_transcripción(ts_normalizada, ejecucion)
+    _ts_corregida, ruta_ts_corregida = corregir_transcripción(ts_normalizada, ejecucion)
 
     return ruta_ts_normalizada, ruta_ts_corregida
 
@@ -116,20 +159,59 @@ def evaluar(
     ruta_ts_corregida: Path,
     ruta_refmanual: Path,
     ejecucion: EjecucionExperimental,
+    ruta_audio: Path,
 ):
     # Etapa 5: Generación de métricas
     evaluar_transcripciones(
-        ruta_ts_inicial, ruta_ts_corregida, ruta_refmanual, ejecucion
+        ruta_ts_inicial, ruta_ts_corregida, ruta_refmanual, ejecucion, ruta_audio
     )
 
     # Etapa 6: Generación de informes
     generar_informe(ejecucion)
 
 
+def _obtener_lista_audios(ruta: Path) -> list[Path]:
+    """Devuelve una lista con los archivos (descarta directorios) ordenados por nombre."""
+    if ruta.is_dir():
+        return sorted(
+            (audio for audio in ruta.iterdir() if not audio.is_dir()),
+            key=lambda audio: audio.name,
+        )
+    return [ruta]
+
+
+def _emparejar_audios_con_ref_manual(
+    dir_audios: Path, dir_referencias: Path | None, ejecucion: EjecucionExperimental
+) -> list[tuple[Path, Path | None]]:
+    """Devuelve pares (ruta_audio, ruta_referencia | None) para un archivo o directorio."""
+
+    archivos_audio = _obtener_lista_audios(dir_audios)
+    pares: list[tuple[Path, Path | None]] = []
+
+    # Si es lote de audios requiere directorio de referencias
+    if dir_audios.is_dir() and dir_referencias and not dir_referencias.is_dir():
+        parser.error("se requiere un directorio (--ref) para procesamiento en lote")
+
+    for audio in archivos_audio:
+        # Caso --ref es un único archivo
+        if dir_referencias and dir_referencias.is_file():
+            referencia = dir_referencias
+        else:
+            # Caso --ref es un directorio o es None (usa ruta base por defecto)
+            dir_base = (
+                dir_referencias if dir_referencias else ejecucion.config.dir_ref_manual
+            )
+            referencia = dir_base / Path(f"{audio.stem}{EXTENSION_REFMANUAL}")
+
+        pares.append((audio, referencia if referencia.exists() else None))
+
+    return pares
+
+
 def _validar_csv(ruta: Path, comando: str) -> Path:
     """Comprueba que el archivo CSV existe."""
     if ruta is None:
-        raise ValueError(f"Falta el archivo CSV requerido ({comando}).")
+        parser.error(f"se requiere el archivo CSV ({comando}) ")
     if not ruta.is_file():
         raise FileNotFoundError(
             f"No se encontró el archivo CSV indicado ({comando}): {ruta}"
@@ -141,14 +223,29 @@ def _prep_ejecucion(
     args: argparse.Namespace,
     ejecucion: EjecucionExperimental,
 ) -> Path:
-    """Valida `audio`, registra el nombre para la ejecución y lo devuelve."""
+    """Valida `audio`, registra el comando para la ejecución y devuelve el directorio de entrada."""
     if args.audio is None:
         parser.error("se requiere el argumento 'audio'")
 
-    ruta_audio = args.audio
-    ejecucion.nombre_archivo_audio = ruta_audio.stem
-    logger.info("[PIPELINE] Iniciando canalización para el archivo %s", ruta_audio)
-    return ruta_audio
+    dir_audios = args.audio
+    ejecucion.comando = shlex.join(sys.argv)
+
+    _copiar_config_a_directorio_ejecucion(ejecucion)
+
+    logger.info("[PIPELINE] Iniciando canalización para el directorio %s", dir_audios)
+    return dir_audios
+
+
+def _copiar_config_a_directorio_ejecucion(ejecucion: EjecucionExperimental):
+    """Guardar copia exacta del `config.yaml` dentro del directorio de la ejecución.
+    Facilita trazabilidad de experimentos."""
+
+    ruta_ejecucion = Path(ejecucion.config.dir_base_experimentos, ejecucion.uuid)
+    ruta_ejecucion.mkdir(parents=True, exist_ok=True)
+
+    ruta_config = ejecucion.config.root_dir / DEFAULT_CONFIG
+    # Copia archivo .yaml
+    shutil.copy2(ruta_config, ruta_ejecucion)
 
 
 def _make_parser() -> argparse.ArgumentParser:
@@ -166,10 +263,12 @@ def _make_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="No transcribe. Compara transcripciones (--csv_ini) y (--csv_final) frente a referencia (--ref)",
     )
-    grupo.add_argument("--run", action="store_true", help="Pipeline completa")
+    grupo.add_argument("--run", action="store_true", help="Pipeline completa.")
 
     # Args
-    parser.add_argument("audio", type=Path, nargs="?", help="Archivo de audio")
+    parser.add_argument(
+        "audio", type=Path, nargs="?", help="Archivo de audio o directorio de audios"
+    )
     parser.add_argument(
         "--amt",
         default=DEFAULT_ADAPTADOR_AMT,
@@ -180,18 +279,19 @@ def _make_parser() -> argparse.ArgumentParser:
         "--csv_ini",
         type=Path,
         nargs="?",
-        help="CSV de transcripción a evaluar (requerido en --evaluar)",
+        help="CSV de transcripción incial a evaluar (requerido en --evaluar)",
     )
     parser.add_argument(
         "--csv_final",
         type=Path,
         nargs="?",
-        help="CSV de transcripción a evaluar (requerido en --evaluar)",
+        help="CSV de transcripción corregida a evaluar (requerido en --evaluar)",
     )
     parser.add_argument(
         "--ref",
         type=Path,
-        help="CSV de referencia manual para evaluación (requerido para el flujo completo y en --evaluar)",
+        nargs="?",
+        help="CSV de referencia manual para evaluación (requerido en --evaluar)",
     )
 
     return parser

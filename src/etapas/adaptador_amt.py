@@ -7,7 +7,6 @@ Solicita y proporciona la transcripción inicial de un audio vocal monofónico.
 
 import csv
 import logging
-import os
 from pathlib import Path
 from typing import Protocol
 
@@ -15,7 +14,7 @@ from basic_pitch import ICASSP_2022_MODEL_PATH
 from basic_pitch.inference import predict_and_save
 
 from logger_config import capturar_prints
-from src.config import GlobalConfig
+from src.dominio.ejecucion_experimental import EjecucionExperimental
 from src.dominio.nota import Nota, reiniciar_contador_nota
 
 DEFAULT_ADAPTADOR_AMT = "basic_pitch"
@@ -180,7 +179,9 @@ def _obtener_adaptador_amt(nombre: str) -> AdaptadorAMT:
     return adaptador
 
 
-def transcribir_audio(ruta_archivo: Path, adaptador: str, config: GlobalConfig):
+def transcribir_audio(
+    ruta_archivo: Path, adaptador: str, ejecucion: EjecucionExperimental
+):
     """
     Transcribe el archivo de entrada:
 
@@ -190,7 +191,7 @@ def transcribir_audio(ruta_archivo: Path, adaptador: str, config: GlobalConfig):
     Args:
         ruta: Ruta al archivo de audio.
         adaptador: Nombre de la herramienta AMT a utilizar.
-        config: configuración del sistema para esta ejecución.
+        ejecucion: configuración de entrada, ediciones y  métricas asociadas a esta ejecución.
 
     Returns:
         ts_inicial_ruta: Directorio del archivo que contiene la transcripción automática inicial cruda.
@@ -210,8 +211,12 @@ def transcribir_audio(ruta_archivo: Path, adaptador: str, config: GlobalConfig):
         )
 
     # Directorio para guardar la salida
-    ts_dirname = config.ruta_ts_inicial / adaptador_amt.nombre
-    os.makedirs(ts_dirname, exist_ok=True)
+    ts_dirname = (
+        ejecucion.config.ruta_base_experimentos
+        / ejecucion.uuid
+        / ejecucion.config.ruta_ts_inicial
+    )
+    ts_dirname.mkdir(parents=True, exist_ok=True)
 
     try:
         ts_inicial_ruta = adaptador_amt.transcribir(ruta_archivo, ts_dirname)

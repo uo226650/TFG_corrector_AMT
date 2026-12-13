@@ -18,6 +18,7 @@ wheels/
 /out
 /tests/data
 /htmlcov
+/resultados
 
 # Archivos de dev
 notas.md

@@ -1,9 +1,7 @@
 import json
 import logging
-import os
 from pathlib import Path
 
-import librosa
 import mir_eval
 import pandas as pd
 
@@ -24,12 +22,20 @@ Colin Raffel, Brian McFee, Eric J. Humphrey, Justin Salamon, Oriol Nieto, Dawen 
 # Crea logger para el módulo evaluador
 logger = logging.getLogger(__name__)
 
+# Criterio por defecto adoptado por mir_eval excepto tolerancia de onset
+ONSET_TOL_EVAL = 0.1  # (100ms) Relajación por la dificultad de etiquetar onsets vocales (mir_eval adopta 50ms de onset_tol)
+PITCH_TOL_EVAL = 50.0
+OFFSET_RATIO_EVAL = 0.2
+OFFSET_MIN_TOL_EVAL = 0.05
+STRICT_EVAL = False
+
 
 def evaluar_transcripciones(
     ruta_ts_normalizada: Path,
     ruta_ts_corregida: Path,
     ruta_refmanual: Path,
     ejecucion: EjecucionExperimental,
+    ruta_audio: Path,
 ):
     """Compara transcripción inicial y corregida contra la referencia manual y guarda resultados."""
 
@@ -56,6 +62,8 @@ def evaluar_transcripciones(
         _formatear_dict_variación(variación),
     )
 
+    nombre_archivo_audio = ruta_audio.stem if ruta_audio else "sin audio"
+
     _exportar_y_almacenar_resultados(
         resultado_inicial,
         resultado_corregida,
@@ -64,6 +72,7 @@ def evaluar_transcripciones(
         ruta_ts_normalizada,
         ruta_ts_corregida,
         ruta_refmanual,
+        nombre_archivo_audio,
     )
 
     return {"inicial": resultado_inicial, "corregida": resultado_corregida}
@@ -105,13 +114,21 @@ def calcular_métricas(
     ref_intervals = datos_referencia[["onset", "offset"]].to_numpy(dtype=float)
     ref_pitches_MIDI = datos_referencia["pitch"].to_numpy(dtype=float)
 
-    ref_pitches_hz = librosa.midi_to_hz(ref_pitches_MIDI)
-    est_pitches_hz = librosa.midi_to_hz(est_pitches_MIDI)
+    ref_pitches_hz = mir_eval.util.midi_to_hz(ref_pitches_MIDI)
+    est_pitches_hz = mir_eval.util.midi_to_hz(est_pitches_MIDI)
+
+    kwargs = {
+        "onset_tolerance": ONSET_TOL_EVAL,
+        "pitch_tolerance": PITCH_TOL_EVAL,
+        "offset_ratio": OFFSET_RATIO_EVAL,
+        "offset_min_tolerance": OFFSET_MIN_TOL_EVAL,
+        "strict": STRICT_EVAL,
+    }
 
     # Calcula métricas a nivel de nota (note-level)
     # La función transcription.evaluate se encarga de calcular precision, recall y f-measure
     scores = mir_eval.transcription.evaluate(
-        ref_intervals, ref_pitches_hz, est_intervals, est_pitches_hz
+        ref_intervals, ref_pitches_hz, est_intervals, est_pitches_hz, **kwargs
     )
 
     logger.info(
@@ -154,21 +171,26 @@ def _exportar_y_almacenar_resultados(
     ruta_ts_normalizada: Path,
     ruta_ts_corregida: Path,
     ruta_refmanual: Path,
+    nombre_archivo_audio: str,
 ):
     """Guarda métricas comparativas en formato JSON."""
     # Directorio para guardar la salida
-    result_dirname = ejecucion.config.ruta_resultados / ejecucion.nombre_archivo_audio
-    os.makedirs(result_dirname, exist_ok=True)
-    resultados_ruta = result_dirname / ejecucion.uuid
+    result_dirname = ejecucion.config.ruta_resultados / nombre_archivo_audio
+
+    result_dirname.mkdir(parents=True, exist_ok=True)
+    resultados_ruta = result_dirname / f"{ejecucion.time}_{ejecucion.uuid}"
 
     payload: dict = {
         "evaluacion": {
-            "inicial": {
+            "audio": nombre_archivo_audio,
+            "id_ejecución": ejecucion.uuid,
+            "hora": ejecucion.time,
+            "ts_inicial": {
                 "ruta_transcripcion": str(ruta_ts_normalizada),
                 "ruta_refmanual": str(ruta_refmanual),
                 "metricas": resultado_ts_inicial,
             },
-            "corregida": {
+            "ts_corregida": {
                 "ruta_transcripcion": str(ruta_ts_corregida),
                 "ruta_refmanual": str(ruta_refmanual),
                 "metricas": resultado_ts_corregida,
