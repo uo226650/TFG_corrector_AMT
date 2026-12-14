@@ -10,6 +10,7 @@ from src.dominio.transcripción import Transcripción
 logger = logging.getLogger(__name__)
 
 MAX_GAP_REGLA_FUSION = 0.05  # segundos
+TOL_INTENSIDAD_REGLA_ELIMINA_SOLAP = 5
 
 
 class ReglaCorreción(Protocol):
@@ -36,19 +37,33 @@ class ReglaEliminaciónSolapamientos:
 
     def aplicar(self, transcripción: Transcripción) -> tuple[Transcripción, Ediciones]:
         """
-        Aplica la regla de eliminación de solapamientos:
+        Aplica la regla de eliminación de solapamientos.
             - Comprueba si la transcripción contiene solapamientos:
                 - si no tiene, devuelve la transcripción sin alterarla.
                 - si tiene, procede a recorrer la lista de notas para resolver los solapamientos.
-            - Recorta el offset de las notas que solapan con la siguiente.
-            - Anota el número de notas que han sido corregidas.
-            - Crea una nueva transcripción que contiene la lista de notas originales y corregidas.
+        - Ajusta los onset u offset bajo los siguientes criterios:
+            - Caso de inicio simultáneo (`siguiente.onset == actual.onset`): desempata por
+                intensidad y elimina la nota perdedora (registrando `+1 borrado`).
+            - Caso de solapamiento secuencial (`siguiente.onset < actual.offset`): decide la nota
+                predominante en base a la `intensidad` (con un margen de tolerancia) y en caso de similitud
+                desempata la `duración`:
+                    - Si gana `actual`:
+                        Si `siguiente.offset <= actual.offset`,
+                        `siguiente` queda absorbida y se elimina (`borrados += 1`).
+                        Si `siguiente.offset > actual.offset`,
+                        se ajusta el `onset` de `siguiente` sin sobrepasar a notas posteriores (`sustituciones += 1`),
+                        y registra un log si queda solapamiento residual con `actual`.
+                    - Si gana `siguiente`:
+                        Recorta el `offset` de `actual` hasta `siguiente.onset` (`sustituciones += 1`).
+        - Anota el número de notas que han sido corregidas.
+        - Crea una nueva transcripción que contiene la lista con las notas corregidas.
+
         Args:
             transcripción: transcripción a corregir.
 
         Returns:
-            transcripción_sin_solapamientos: Transcripción que contiene el mismo número de notas que la original, con el offset recortado en aquellas notas que solapaban con la siguiente.
-            ediciones: número de inserciones, borrados y sustituciones derivados de la corrección de la transcripción por esta regla.
+            Una tupla `(transcripción_corregida, ediciones)` con una nueva transcripción
+            y el número de inserciones, borrados y sustituciones realizados.
         """
         ediciones = Ediciones()
 
@@ -64,7 +79,7 @@ class ReglaEliminaciónSolapamientos:
         nueva_transcripción_notas = []
 
         i = 0
-        while i < len(notas_copia) - 1:  # longitud de la lista varía
+        while i < len(notas_copia) - 1:
             actual = notas_copia[i]
             siguiente = notas_copia[i + 1]
 
@@ -75,7 +90,7 @@ class ReglaEliminaciónSolapamientos:
 
                 logger.info(
                     "[%s] Conflicto de inicio (onset actual=%.3f, sig=%.3f): "
-                    "se conserva nota %d (%s, intensidad=%d) y se elimina nota %d (%s, velocity=%d)",
+                    "se conserva nota %d (%s, intensidad=%d) y se elimina nota %d (%s, intensidad=%d)",
                     self.nombre,
                     actual.onset,
                     siguiente.onset,
@@ -89,54 +104,141 @@ class ReglaEliminaciónSolapamientos:
 
                 notas_copia[i] = ganadora
                 notas_copia.pop(i + 1)
-                continue  # no se ejecuta el caso 2
+                continue  # no se ejecuta el caso de invasión secuencial
 
-            # Caso habitual de invasión secuencial -> recortar offset
-            nuevo_offset = min(actual.offset, siguiente.onset)
-            if actual.offset != nuevo_offset:
-                try:
-                    nueva = Nota(
-                        pitch=actual.pitch,
-                        onset=actual.onset,
-                        offset=nuevo_offset,
-                        fuente=actual.fuente,
-                        confianza=actual.confianza,
-                        intensidad=actual.intensidad,
-                        observaciones=actual.observaciones,
-                        identificador=actual.identificador,
-                        uid_original=actual.uid,
-                    )
-                    nueva_transcripción_notas.append(nueva)
-                    ediciones.sustituciones += 1
+            # Caso habitual de invasión secuencial -> siguiente empieza antes de que termine actual
+            if siguiente.onset < actual.offset:
+                if _gana_actual_en_solapamiento(actual, siguiente):
+                    # Caso gana `actual`: se intenta retrasar el onset de `siguiente`
 
-                    logger.info(
-                        "[CORRECTOR] Nota %d corregida (%s) -> nueva Nota (%s): \n- offset %.3f -> %.3f (solapaba con nota %d onset %.3f)",
-                        actual.identificador,
-                        actual.uid,
-                        nueva.uid,
-                        actual.offset,
-                        nuevo_offset,
-                        siguiente.identificador,
-                        siguiente.onset,
-                    )
-                except NotaValidationError as e:
-                    nueva_transcripción_notas.append(actual)
-                    logger.warning(
-                        "[CORRECTOR] Nota %d no pudo ser corregida (%s) -> se conserva original: \n"
-                        "Corrección propuesta: - offset %.3f -> %.3f (solapaba con nota %d onset %.3f) \n"
-                        "Error: %s",
-                        actual.identificador,
-                        actual.uid,
-                        actual.offset,
-                        nuevo_offset,
-                        siguiente.identificador,
-                        siguiente.onset,
-                        e,
-                    )
+                    # Calcula el nuevo onset para `siguiente` acotado por la nota posterior si existe."""
+                    indice_tras_siguiente = i + 2
+                    if indice_tras_siguiente < len(notas_copia):
+                        nuevo_onset_siguiente = min(
+                            actual.offset, notas_copia[indice_tras_siguiente].onset
+                        )  # para no sobrepasar notas siguientes ni romper el orden por onset
+                    nuevo_onset_siguiente = actual.offset
+
+                    if nuevo_onset_siguiente >= siguiente.offset:
+                        # `siguiente` está contenida en la duración de `actual` (se elimina)
+                        notas_copia.pop(i + 1)
+                        ediciones.borrados += 1
+
+                        logger.info(
+                            "[CORRECTOR] Gana actual (nota %d); se elimina nota siguiente %d (%s) porque su nuevo onset (%.4f) sería >= su offset actual (%.4f)",
+                            actual.identificador,
+                            siguiente.identificador,
+                            siguiente.uid,
+                            nuevo_onset_siguiente,
+                            siguiente.offset,
+                        )
+                        continue
+                    # Retrasar el onset de `siguiente``
+                    try:
+                        siguiente_ajustada = Nota(
+                            pitch=siguiente.pitch,
+                            onset=nuevo_onset_siguiente,
+                            offset=siguiente.offset,
+                            fuente=siguiente.fuente,
+                            confianza=siguiente.confianza,
+                            intensidad=siguiente.intensidad,
+                            observaciones=siguiente.observaciones,
+                            identificador=siguiente.identificador,
+                            uid_original=siguiente.uid,
+                        )
+                        notas_copia[i + 1] = siguiente_ajustada
+                        ediciones.sustituciones += 1
+
+                        # si queda solapamiento residual con `actual` se registra
+                        if siguiente_ajustada.onset < actual.offset:
+                            logger.info(
+                                "[CORRECTOR] Gana actual (nota %d); nota %d ajustada (%s -> %s): "
+                                "onset %.3f -> %.3f (solapamiento residual con actual; se avanza para mantener orden y terminación)",
+                                actual.identificador,
+                                siguiente.identificador,
+                                siguiente.uid,
+                                siguiente_ajustada.uid,
+                                siguiente.onset,
+                                nuevo_onset_siguiente,
+                            )
+                        else:
+                            logger.info(
+                                "[CORRECTOR] Gana actual (nota %d); nota %d ajustada (%s -> %s): "
+                                "onset %.3f -> %.3f",
+                                actual.identificador,
+                                siguiente.identificador,
+                                siguiente.uid,
+                                siguiente_ajustada.uid,
+                                siguiente.onset,
+                                nuevo_onset_siguiente,
+                            )
+
+                        nueva_transcripción_notas.append(actual)
+                        i += 1
+                    except NotaValidationError as e:
+                        nueva_transcripción_notas.append(actual)
+                        logger.warning(
+                            "[CORRECTOR] Nota %d no pudo ser corregida (%s) -> se conserva original: \n"
+                            "Corrección propuesta: - onset %.3f -> %.3f (solapaba con nota %d offset %.3f) \n"
+                            "Error: %s",
+                            siguiente.identificador,
+                            siguiente.uid,
+                            siguiente.onset,
+                            nuevo_onset_siguiente,
+                            actual.identificador,
+                            actual.offset,
+                            e,
+                        )
+                else:
+                    # Caso gana `siguiente` -> recortar offset de `actual` al onset de `siguiente`
+                    nuevo_offset = min(actual.offset, siguiente.onset)
+                    if actual.offset != nuevo_offset:
+                        try:
+                            nueva = Nota(
+                                pitch=actual.pitch,
+                                onset=actual.onset,
+                                offset=nuevo_offset,  # <= ##
+                                fuente=actual.fuente,
+                                confianza=actual.confianza,
+                                intensidad=actual.intensidad,
+                                observaciones=actual.observaciones,
+                                identificador=actual.identificador,
+                                uid_original=actual.uid,
+                            )
+                            nueva_transcripción_notas.append(nueva)
+                            ediciones.sustituciones += 1
+
+                            logger.info(
+                                "[CORRECTOR] Gana siguiente (nota %d); nota %d corregida (%s -> %s): "
+                                "offset %.3f -> %.3f",
+                                siguiente.identificador,
+                                actual.identificador,
+                                actual.uid,
+                                nueva.uid,
+                                actual.offset,
+                                nuevo_offset,
+                            )
+                        except NotaValidationError as e:
+                            nueva_transcripción_notas.append(actual)
+                            logger.warning(
+                                "[CORRECTOR] Nota %d no pudo ser corregida (%s) -> se conserva original: \n"
+                                "Corrección propuesta: - offset %.3f -> %.3f (solapaba con nota %d onset %.3f) \n"
+                                "Error: %s",
+                                actual.identificador,
+                                actual.uid,
+                                actual.offset,
+                                nuevo_offset,
+                                siguiente.identificador,
+                                siguiente.onset,
+                                e,
+                            )
+                    else:
+                        nueva_transcripción_notas.append(actual)
+                    i += 1
             else:
+                # No hay solapamiento
                 nueva_transcripción_notas.append(actual)
-
-            i += 1
+                i += 1
 
         nueva_transcripción_notas.append(notas_copia[-1])
 
@@ -152,6 +254,20 @@ class ReglaEliminaciónSolapamientos:
             transcripción.num_notas,
         )
         return replace(transcripción, notas=nueva_transcripción_notas), ediciones
+
+
+def _gana_actual_en_solapamiento(
+    actual: Nota,
+    siguiente: Nota,
+    tolerancia: int = TOL_INTENSIDAD_REGLA_ELIMINA_SOLAP,
+) -> bool:
+    """Devuelve True si gana `actual`, o False si gana `siguiente`."""
+    if (
+        abs(actual.intensidad - siguiente.intensidad) <= tolerancia
+        and actual.duración != siguiente.duración
+    ):
+        return actual.duración > siguiente.duración
+    return actual.intensidad > siguiente.intensidad
 
 
 class ReglaFusiónPorProximidad:
