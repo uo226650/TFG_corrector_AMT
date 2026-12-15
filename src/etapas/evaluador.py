@@ -5,7 +5,11 @@ from pathlib import Path
 import mir_eval
 import pandas as pd
 
-from src.dominio.ejecucion_experimental import EjecucionExperimental
+from src.dominio.ejecucion_experimental import (
+    ArchivoProcesado,
+    EjecucionExperimental,
+    MetricasEvaluación,
+)
 
 """
 Etapa 5. Evaluador.
@@ -35,7 +39,7 @@ def evaluar_transcripciones(
     ruta_ts_corregida: Path,
     ruta_refmanual: Path,
     ejecucion: EjecucionExperimental,
-    ruta_audio: Path,
+    audio: ArchivoProcesado,
 ):
     """Compara transcripción inicial y corregida contra la referencia manual y guarda resultados."""
 
@@ -62,7 +66,9 @@ def evaluar_transcripciones(
         _formatear_dict_variación(variación),
     )
 
-    nombre_archivo_audio = ruta_audio.stem if ruta_audio else "sin audio"
+    nombre_archivo_audio = (
+        audio.ruta_audio.stem if audio.ruta_audio else "sin audio"
+    )  # TODO: Revisar
 
     _exportar_y_almacenar_resultados(
         resultado_inicial,
@@ -73,6 +79,7 @@ def evaluar_transcripciones(
         ruta_ts_corregida,
         ruta_refmanual,
         nombre_archivo_audio,
+        audio,
     )
 
     return {"inicial": resultado_inicial, "corregida": resultado_corregida}
@@ -163,6 +170,7 @@ def _formatear_dict_variación(
     return ", ".join(f"{k}={v:+.4}" for k, v in variación.items())
 
 
+# TODO: refactorizar
 def _exportar_y_almacenar_resultados(
     resultado_ts_inicial: dict[str, float],
     resultado_ts_corregida: dict[str, float],
@@ -172,6 +180,7 @@ def _exportar_y_almacenar_resultados(
     ruta_ts_corregida: Path,
     ruta_refmanual: Path,
     nombre_archivo_audio: str,
+    audio: ArchivoProcesado,
 ):
     """Guarda métricas comparativas en formato JSON."""
     # Directorio para guardar la salida
@@ -180,8 +189,9 @@ def _exportar_y_almacenar_resultados(
     result_dirname.mkdir(parents=True, exist_ok=True)
     resultados_ruta = result_dirname / f"{ejecucion.time}_{ejecucion.uuid}"
 
+    ##### MOVER AL GENERADOR DE INFORMES ###############
     payload: dict = {
-        "evaluacion": {
+        "ejecucion": {
             "audio": nombre_archivo_audio,
             "id_ejecución": ejecucion.uuid,
             "hora": ejecucion.time,
@@ -203,5 +213,9 @@ def _exportar_y_almacenar_resultados(
         json.dumps(payload, indent=2, ensure_ascii=False),
         encoding="utf-8",
     )
+    ##### --------------------------------------###############
 
-    ejecucion.metricas_evaluacion = payload
+    métricas = MetricasEvaluación(
+        resultado_ts_inicial, resultado_ts_corregida, variación
+    )
+    audio.registrar_métricas_audio(métricas)

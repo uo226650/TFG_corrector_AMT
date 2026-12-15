@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from src.config import cargar_config_yaml
-from src.dominio.ejecucion_experimental import EjecucionExperimental
+from src.dominio.ejecucion_experimental import ArchivoProcesado, EjecucionExperimental
 from src.dominio.transcripción import TranscripcionVacíaError
 from src.etapas.adaptador_amt import (
     DEFAULT_ADAPTADOR_AMT,
@@ -44,15 +44,35 @@ def main(args: argparse.Namespace):
                 csv_ts_final,
                 csv_referencia,
                 ejecucion,
-                Path("sin audio / solo evaluar (--evaluar)"),
+                ArchivoProcesado(Path("sin audio / solo evaluar (--evaluar)")),
             )
+            generar_informe(ejecucion)
             return
 
         ruta_audio = _prep_ejecucion(args, ejecucion)
 
         if args.transcribir:
             for ruta_audio in _obtener_lista_audios(args.audio):
-                transcribir(ruta_audio, args.amt, ejecucion)
+                try:
+                    archivo = ArchivoProcesado(ruta_audio)
+                    transcribir(args.amt, ejecucion, archivo)
+                    ejecucion.archivos_procesados.append(
+                        archivo
+                    )  # TODO: o esto o el bool
+
+                except (
+                    AudioValidationError,
+                    FileNotFoundError,
+                    ValueError,
+                    TranscripcionVacíaError,
+                ) as e:
+                    ejecucion.errores_audio.registrar_omision(ruta_audio, e)
+                    logger.critical(
+                        "[PIPELINE] No se ha procesado '%s', motivo: %s", ruta_audio, e
+                    )
+                    continue
+                archivo.procesado = True
+            generar_informe(ejecucion)
             return
 
         # --run o nada
@@ -61,8 +81,6 @@ def main(args: argparse.Namespace):
             dir_audios=args.audio, dir_referencias=args.ref, ejecucion=ejecucion
         )
         flujo_completo_lote(args.amt, pares, ejecucion)
-
-        # flujo_completo(ruta_audio, args.amt, csv_referencia, ejecucion)
 
         logger.info("[PIPELINE] Canalización %s completada sin paradas", ejecucion.uuid)
 
@@ -77,79 +95,94 @@ def flujo_completo_lote(
 ) -> None:
     for ruta_audio, ruta_referencia in pares:
         if ruta_referencia is None:
-            # TODO: registrar fallos para mostrar en resumen final
             logger.critical(
-                "[CRITICAL] No se encontró referencia manual para (%s). ",
+                "[PIEPLINE] No se encontró referencia manual para (%s). ",
                 ruta_audio.name,
+            )
+            ejecucion.errores_referencia.registrar_omision(
+                ruta_audio, "No se encontró referencia manual."
             )
             continue
 
         try:
+            archivo = ArchivoProcesado(ruta_audio)
             flujo_completo_archivo(
-                ruta_audio=ruta_audio,
                 adaptador_amt_nombre=adaptador_AMT_nombre,
                 ruta_refmanual=ruta_referencia,
                 ejecucion=ejecucion,
+                archivo=archivo,
             )
-        except Exception as exc:
-            # TODO: registrar fallos para mostrar en resumen final
+            ejecucion.archivos_procesados.append(archivo)
+        except (
+            AudioValidationError,
+            FileNotFoundError,
+            ValueError,
+            TranscripcionVacíaError,
+        ) as e:
+            ejecucion.errores_audio.registrar_omision(ruta_audio, e)
             logger.critical(
-                "[CRITICAL] Falló la canalización de %s. Error: %s",
-                ruta_audio.stem,
-                exc,
+                "[PIPELINE] No se ha finalizado el procesamiento de '%s', motivo: %s",
+                ruta_audio,
+                e,
             )
+            # "[PIPELINE] El audio '%s' no se ha podido transcribir, motivo: %s",
+            # "[PIPELINE] El audio '%s' ha generado una transcripción inicial sin notas (vacía): %s",
+            continue
+        archivo.procesado = True  # TODO: ver si sobra
+        # Etapa 6: Generación de informes
+        generar_informe(ejecucion)
 
 
 def flujo_completo_archivo(
-    ruta_audio: Path,
     adaptador_amt_nombre: str,
     ruta_refmanual: Path,
     ejecucion: EjecucionExperimental,
+    archivo: ArchivoProcesado,
 ):
+
+    # Etapas 1 - 4
     ruta_ts_normalizada, ruta_ts_corregida = transcribir(
-        ruta_audio, adaptador_amt_nombre, ejecucion
+        adaptador_amt_nombre, ejecucion, archivo
     )
 
+    # Etapa 5
     evaluar(
-        ruta_ts_normalizada, ruta_ts_corregida, ruta_refmanual, ejecucion, ruta_audio
+        ruta_ts_normalizada,
+        ruta_ts_corregida,
+        ruta_refmanual,
+        ejecucion,
+        archivo,
     )  # TODO: dónde validar contenido refmanual
 
 
 def transcribir(
-    ruta_audio: Path,
     adaptador_amt_nombre: str,
     ejecucion: EjecucionExperimental,
+    archivo: ArchivoProcesado,
 ) -> tuple[Path, Path]:
     """
     Returns:
         Tupla (ruta_ts_normalizada, ruta_ts_corregida)"""
     # Etapa 1: Carga y validación del archivo de audio
-    try:
-        cargar_audio(Path(ruta_audio))
-    except AudioValidationError as e:
-        logger.critical("[PIPELINE] %s", e)
-        sys.exit(1)  # Salida controlada, no se puede continuar con la canalización
+
+    cargar_audio(archivo.ruta_audio)
 
     # Etapa 2: Transcripción del audio con herramienta externa
-    try:
-        ts_inicial_ruta, adaptador_ts = transcribir_audio(
-            Path(ruta_audio), adaptador_amt_nombre, ejecucion
-        )
-    except (FileNotFoundError, ValueError) as e:
-        logger.critical("[PIPELINE] %s", e)
-        sys.exit(1)  # Salida controlada, no se puede continuar con la canalización
+
+    ts_inicial_ruta, adaptador_ts = transcribir_audio(
+        archivo.ruta_audio, adaptador_amt_nombre, ejecucion
+    )
 
     # Etapa 3: Conversión a formato interno
-    try:
-        ts_normalizada, ruta_ts_normalizada = convertir_formato(
-            ts_inicial_ruta, adaptador_ts, ejecucion, ruta_audio
-        )
-    except TranscripcionVacíaError as e:
-        logger.critical("[PIPELINE] %s", e)
-        sys.exit(1)  # Cambiar si se procesan lotes
+
+    ts_normalizada, ruta_ts_normalizada = convertir_formato(
+        ts_inicial_ruta, adaptador_ts, ejecucion, archivo
+    )
 
     # Etapa 4: Corrección de la transcripción inicial
-    _ts_corregida, ruta_ts_corregida = corregir_transcripción(ts_normalizada, ejecucion)
+    _ts_corregida, ruta_ts_corregida = corregir_transcripción(
+        ts_normalizada, ejecucion, archivo
+    )
 
     return ruta_ts_normalizada, ruta_ts_corregida
 
@@ -159,15 +192,12 @@ def evaluar(
     ruta_ts_corregida: Path,
     ruta_refmanual: Path,
     ejecucion: EjecucionExperimental,
-    ruta_audio: Path,
+    archivo: ArchivoProcesado,
 ):
     # Etapa 5: Generación de métricas
     evaluar_transcripciones(
-        ruta_ts_inicial, ruta_ts_corregida, ruta_refmanual, ejecucion, ruta_audio
+        ruta_ts_inicial, ruta_ts_corregida, ruta_refmanual, ejecucion, archivo
     )
-
-    # Etapa 6: Generación de informes
-    generar_informe(ejecucion)
 
 
 def _obtener_lista_audios(ruta: Path) -> list[Path]:

@@ -10,7 +10,7 @@ import logging
 import os
 from pathlib import Path
 
-from src.dominio.ejecucion_experimental import EjecucionExperimental
+from src.dominio.ejecucion_experimental import ArchivoProcesado, EjecucionExperimental
 from src.dominio.transcripción import Transcripción
 from src.etapas.corrector.reglas_correccion import (
     ReglaEliminaciónSolapamientos,
@@ -29,17 +29,21 @@ REGISTRO_REGLAS = {
 
 
 def corregir_transcripción(
-    ts_normalizada: Transcripción, ejecucion: EjecucionExperimental
+    ts_normalizada: Transcripción,
+    ejecucion: EjecucionExperimental,
+    archivo: ArchivoProcesado,
 ) -> tuple[Transcripción, Path]:
     """
     Aplica reglas de corrección a una transcripción:
         - Aplica únicamente reglas activas.
         - Aplica reglas activas secuencialmente.
         - Exporta la transcripción intermedia resultante de aplicar cada regla activa.
+        - Registra `ReglaNoEncontradaError` si el nombre no está registrado en REGISTRO_REGLAS.
 
     Args:
         ts_normalizada: transcripción en formato interno propuesta para corrección.
         config: configuración del sistema para esta ejecución.
+        archivo:
 
     Returns:
         ts_actual: Transcripción corregida resultante de aplicar todas las reglas activas.
@@ -72,7 +76,7 @@ def corregir_transcripción(
 
             ts_actual, ediciones = regla.aplicar(ts_actual)
 
-            ejecucion.registrar_ediciones_regla(regla.nombre, ediciones)
+            archivo.registrar_ediciones_regla(regla.nombre, ediciones)
 
             logger.info("[CORRECTOR] Regla '%s' aplicada", nombre_regla)
 
@@ -115,6 +119,7 @@ def corregir_transcripción(
     ts_actual.exportar_a_csv(
         ts_corregida_ruta
     )  # TODO: controlar excepción si tras las correcciones la transcripción quedase vacía
+    archivo.ts_corregida = ts_actual
     logger.info(
         "[CORRECTOR] Exportada transcripción final (%s) resultante de aplicar las reglas '%s'",
         ts_corregida_ruta,

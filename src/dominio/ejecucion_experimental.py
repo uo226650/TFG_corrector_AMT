@@ -2,9 +2,11 @@ import logging
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
+from pathlib import Path
 
 from logger_config import setup_logging
 from src.config import GlobalConfig
+from src.dominio.transcripción import Transcripción
 
 logger = logging.getLogger(__name__)
 
@@ -30,56 +32,74 @@ class Ediciones:
 
 
 @dataclass
-class EjecucionExperimental:
-    """
-    Almacena la configuración de entrada, las ediciones y las métricas asociadas a una ejecución."""
+class MetricasEvaluación:
+    """Almacena las métricas de la evaluación de las transcripciones.
 
-    comando: str | None = None
-    config: GlobalConfig = field(default_factory=GlobalConfig)
-    uuid: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
+    Attributes:
+        métricas_ts_inicial:
+        métricas_ts_corregida:
+        mejora:
+    """
+
+    métricas_ts_inicial: dict[str, float] = field(default_factory=dict)
+    métricas_ts_corregida: dict[str, float] = field(default_factory=dict)
+    mejora: dict[str, float] = field(default_factory=dict)
+
+
+@dataclass
+class ErroresAudioOmitido:
+    audios_omitidos: list[tuple[Path, str]] = field(default_factory=list)
+
+    def registrar_omision(self, ruta: Path, motivo: str) -> None:
+        self.audios_omitidos.append([ruta, motivo])
+
+    @property
+    def total(self) -> int:
+        return len(self.audios_omitidos)
+
+    @property
+    def tiene_errores(self) -> bool:
+        return bool(self.audios_omitidos)
+
+
+@dataclass
+class ErroresNoReferencia:
+    ts_sin_referencia: list[tuple[Path, str]] = field(default_factory=list)
+
+    def registrar_omision(self, ruta: Path, motivo: str) -> None:
+        self.ts_sin_referencia.append([ruta, motivo])
+
+    @property
+    def total(self) -> int:
+        return len(self.ts_sin_referencia)
+
+    @property
+    def tiene_errores(self) -> bool:
+        return bool(self.ts_sin_referencia)
+
+
+@dataclass
+class ArchivoProcesado:
+    ruta_audio: Path  # TODO: generalizar
+    ts_inicial_norm: Transcripción
+    ts_corregida: Transcripción
+
+    procesado: bool = False  # TODO: borrar
 
     # Etapa 4. Corrector
     ediciones_corrector: dict[str, Ediciones] = field(default_factory=dict)
     # Etapa 5. Evaluador
-    metricas_evaluacion: dict = field(default_factory=dict)
-    # TODO. sustituir diccionario metricas_evaluacion por objeto MetricasEvaluación (metricas inicial, corregida y mejora)
+    metricas_evaluacion: dict[str, MetricasEvaluación] = field(
+        default_factory=MetricasEvaluación
+    )
 
     def __post_init__(self):
-        setup_logging(self.uuid)
-        self.time = datetime.now().astimezone().strftime("%H:%M:%S_(%Y-%m-%d)")
-        logger.info("Iniciando ejecución experimental: %s", self.uuid)
-
-    def obtener_datos_ejecucion(self) -> dict:
-        """Estructura para guardar en JSON."""
-        return {
-            "id": self.uuid,
-            "configuracion_corrector": asdict(self.config.corrector),  # TODO: revisar
-            "ediciones": self.ediciones_corrector,
-            "metricas": self.metricas_evaluacion,
-        }
+        self.nombre_archivo = self.ruta_audio.name
 
     def registrar_ediciones_regla(
         self, nombre_regla: str, ediciones: Ediciones
     ) -> None:
         self.ediciones_corrector[nombre_regla] = ediciones
-
-    def resumen_correccion(self) -> str:
-        if not self.ediciones_corrector:
-            return "[RESUMEN CORRECCIÓN] No se registraron ediciones durante esta ejecución."
-
-        totales = self.sumar_ediciones()
-        resumen_corrector = [
-            f"[RESUMEN CORRECCIÓN] total_ediciones={totales.total} | inserciones={totales.inserciones}, borrados={totales.borrados}, sustituciones={totales.sustituciones}"
-        ]
-
-        for nombre_regla, r in self.ediciones_corrector.items():
-            resumen_regla = (
-                f"  - {nombre_regla}: inserciones={r.inserciones}, "
-                f"borrados={r.borrados}, sustituciones={r.sustituciones} | total={r.total}"
-            )
-            resumen_corrector.append(resumen_regla)
-
-        return "\n".join(resumen_corrector)
 
     def sumar_ediciones(self) -> Ediciones:
         totales = Ediciones()
@@ -90,3 +110,38 @@ class EjecucionExperimental:
             totales.sustituciones += edicion.sustituciones
 
         return totales
+
+    def registrar_métricas_audio(self, métricas: MetricasEvaluación) -> None:
+
+        self.metricas_evaluacion = métricas
+
+
+@dataclass
+class EjecucionExperimental:
+    """
+    Almacena la configuración de entrada y las estadísticas asociadas a una ejecución."""
+
+    comando: str | None = None
+    config: GlobalConfig = field(default_factory=GlobalConfig)
+    uuid: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
+    errores_audio: ErroresAudioOmitido = field(default_factory=ErroresAudioOmitido)
+    errores_referencia: ErroresNoReferencia = field(default_factory=ErroresNoReferencia)
+    archivos_procesados: list[ArchivoProcesado] = field(default_factory=list)
+
+    def __post_init__(self):
+        setup_logging(self.uuid)
+        self.time = datetime.now().astimezone().strftime("%Y-%m-%d_%H:%M:%S")
+        logger.info("Iniciando ejecución experimental: %s", self.uuid)
+
+    # TODO: adaptar a ejecución por lotes. SIN USAR
+    def obtener_datos_ejecucion(self) -> dict:
+        """Estructura para guardar en JSON."""
+        return {
+            "id": self.uuid,
+            "configuracion_corrector": asdict(self.config.corrector),  # TODO: revisar
+            "ediciones": self.ediciones_corrector,
+            "metricas": self.metricas_evaluacion,
+        }
+
+    def total_procesados(self) -> int:
+        return len(self.archivos_procesados)

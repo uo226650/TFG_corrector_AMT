@@ -322,13 +322,15 @@ class ReglaFusiónPorProximidad:
                 nuevo_offset = siguiente.offset  # se asume que no hay solapamientos (ya se ha aplicado la regla eliminación de solapamientos)
 
                 offset_antiguo = actual.offset
+                nueva_confianza = max(actual.confianza, siguiente.confianza)
+                nueva_intesidad = max(actual.intensidad, siguiente.intensidad)
                 actual = Nota(
                     pitch=actual.pitch,
                     onset=actual.onset,
-                    offset=nuevo_offset,
+                    offset=nuevo_offset,  # <= ##
                     fuente=actual.fuente,
-                    confianza=actual.confianza,
-                    intensidad=actual.intensidad,
+                    confianza=nueva_confianza,  # <= ##
+                    intensidad=nueva_intesidad,  # <= ##
                     observaciones=actual.observaciones,
                     identificador=actual.identificador,
                     uid_original=uid_base,

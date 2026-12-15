@@ -6,7 +6,7 @@ Transforma la salida de la herramienta AMT a un modelo común.
 import logging
 from pathlib import Path
 
-from src.dominio.ejecucion_experimental import EjecucionExperimental
+from src.dominio.ejecucion_experimental import ArchivoProcesado, EjecucionExperimental
 from src.dominio.transcripción import TranscripcionVacíaError, Transcripción
 from src.etapas.adaptador_amt import AdaptadorAMT
 
@@ -18,7 +18,7 @@ def convertir_formato(
     ts_inicial_ruta: Path,
     adaptador: AdaptadorAMT,
     ejecucion: EjecucionExperimental,
-    ruta_audio: Path,
+    audio: ArchivoProcesado,
 ) -> tuple[Transcripción, Path]:
     """
     Normaliza una transcripción bruta al formato interno:
@@ -30,7 +30,7 @@ def convertir_formato(
         ts_inicial: ruta de la transcripción (csv) bruta a procesar.
         adaptador: Nombre de la herramienta AMT que proporciona ts_inicial.
         ejecucion: configuración de entrada, ediciones y  métricas asociadas a esta ejecución.
-        ruta_audio: ruta del archivo de audio que generó la transcripción inicial
+        audio: ArchivoProcesado
 
     Returns:
         ts_normalizada: Transcripción normalizada al formato interno.
@@ -61,8 +61,9 @@ def convertir_formato(
     ts_normalizada = Transcripción(
         notas=notas_ordenadas,
         ruta_origen=ts_inicial_ruta,
-        nombre_archivo_audio=Path(ruta_audio.name).stem,
+        nombre_archivo_audio=Path(audio.ruta_audio.name).stem,
     )
+    audio.ts_inicial_norm = ts_normalizada
 
     # Directorio para guardar la salida
     ts_dirname = (
