@@ -10,6 +10,7 @@ from src.dominio.transcripción import Transcripción
 logger = logging.getLogger(__name__)
 
 MAX_GAP_REGLA_FUSION = 0.05  # segundos
+DUR_MINIMA_REGLA_FILTRADO = 0.06  # segundos
 TOL_INTENSIDAD_REGLA_ELIMINA_SOLAP = 5
 
 
@@ -125,7 +126,8 @@ class ReglaEliminaciónSolapamientos:
                         ediciones.borrados += 1
 
                         logger.info(
-                            "[CORRECTOR] Gana actual (nota %d); se elimina nota siguiente %d (%s) porque su nuevo onset (%.3f) sería >= su offset actual (%.3f)",
+                            "[%s] Gana actual (nota %d); se elimina nota siguiente %d (%s) porque su nuevo onset (%.3f) sería >= su offset actual (%.3f)",
+                            self.nombre,
                             actual.identificador,
                             siguiente.identificador,
                             siguiente.uid,
@@ -152,8 +154,9 @@ class ReglaEliminaciónSolapamientos:
                         # si queda solapamiento residual con `actual` se registra
                         if siguiente_ajustada.onset < actual.offset:
                             logger.info(
-                                "[CORRECTOR] Gana actual (nota %d); nota %d ajustada (%s -> %s): "
+                                "[%s] Gana actual (nota %d); nota %d ajustada (%s -> %s): "
                                 "onset %.3f -> %.3f (solapamiento residual con actual; se avanza para mantener orden y terminación)",
+                                self.nombre,
                                 actual.identificador,
                                 siguiente.identificador,
                                 siguiente.uid,
@@ -163,8 +166,9 @@ class ReglaEliminaciónSolapamientos:
                             )
                         else:
                             logger.info(
-                                "[CORRECTOR] Gana actual (nota %d); nota %d ajustada (%s -> %s): "
+                                "[%s] Gana actual (nota %d); nota %d ajustada (%s -> %s): "
                                 "onset %.3f -> %.3f",
+                                self.nombre,
                                 actual.identificador,
                                 siguiente.identificador,
                                 siguiente.uid,
@@ -178,9 +182,10 @@ class ReglaEliminaciónSolapamientos:
                     except NotaValidationError as e:
                         nueva_transcripción_notas.append(actual)
                         logger.warning(
-                            "[CORRECTOR] Nota %d no pudo ser corregida (%s) -> se conserva original: \n"
+                            "[%s] Nota %d no pudo ser corregida (%s) -> se conserva original: \n"
                             "Corrección propuesta: - onset %.3f -> %.3f (solapaba con nota %d offset %.3f) \n"
                             "Error: %s",
+                            self.nombre,
                             siguiente.identificador,
                             siguiente.uid,
                             siguiente.onset,
@@ -209,8 +214,9 @@ class ReglaEliminaciónSolapamientos:
                             ediciones.sustituciones += 1
 
                             logger.info(
-                                "[CORRECTOR] Gana siguiente (nota %d); nota %d corregida (%s -> %s): "
+                                "[%s] Gana siguiente (nota %d); nota %d corregida (%s -> %s): "
                                 "offset %.3f -> %.3f",
+                                self.nombre,
                                 siguiente.identificador,
                                 actual.identificador,
                                 actual.uid,
@@ -221,9 +227,10 @@ class ReglaEliminaciónSolapamientos:
                         except NotaValidationError as e:
                             nueva_transcripción_notas.append(actual)
                             logger.warning(
-                                "[CORRECTOR] Nota %d no pudo ser corregida (%s) -> se conserva original: \n"
+                                "[%s] Nota %d no pudo ser corregida (%s) -> se conserva original: \n"
                                 "Corrección propuesta: - offset %.3f -> %.3f (solapaba con nota %d onset %.3f) \n"
                                 "Error: %s",
+                                self.nombre,
                                 actual.identificador,
                                 actual.uid,
                                 actual.offset,
@@ -340,7 +347,8 @@ class ReglaFusiónPorProximidad:
                 ediciones.borrados += 1
 
                 logger.info(
-                    "[CORRECTOR] Nota %d corregida (%s) -> nueva Nota (%s): \n- offset %.3f -> %.3f (se ha fusionado con nota %d onset %.3f)",
+                    "[%s] Nota %d corregida (%s) -> nueva Nota (%s): \n- offset %.3f -> %.3f (se ha fusionado con nota %d onset %.3f)",
+                    self.nombre,
                     actual.identificador,
                     actual.uid_original,
                     actual.uid,
@@ -376,6 +384,67 @@ class ReglaFusiónPorProximidad:
             transcripción.num_notas,
         )
         return replace(transcripción, notas=nueva_transcripción_notas), ediciones
+
+
+class ReglaFiltradoDuraciónMinima:
+    """Elimina notas (espuria) cuya duración es inferior a un umbral mínimo en segundos."""
+
+    nombre = "filtrado_duracion_minima"
+
+    def __init__(self, config: dict | None):
+        self.duracion_minima = float(
+            config.get("min_dur", DUR_MINIMA_REGLA_FILTRADO)
+        )  # default
+
+    def aplicar(self, transcripción: Transcripción) -> tuple[Transcripción, Ediciones]:
+        """
+        Aplica la regla de filtrado por duración mínima:
+        - Comprueba si la transcripción contiene notas:
+            - si está vacía no hace nada y termina.
+            - si tiene notas, procede a recorrer la lista de notas para identificar los candidatos a eliminación.
+        - Elimina notas que cumplen el criterio `nota.duración` < `duración_minima`
+        - Contabiliza cada nota eliminada en `borrados`.
+        - Crea una nueva transcripción que contiene las notas resultantes.
+
+        Args:
+            transcripción: transcripción a corregir.
+
+        Returns:
+            transcripción_filtrada: Transcripción que contiene el mismo o menor número de notas que la original, resultante de eliminar notas demasiado cortas.
+            ediciones: número de inserciones, borrados y sustituciones derivados de la corrección de la transcripción por esta regla.
+        """
+
+        ediciones = Ediciones()
+        if transcripción.num_notas == 0:
+            return transcripción, ediciones
+
+        notas_filtradas = []
+        for nota in transcripción.notas:
+            duracion = nota.offset - nota.onset
+            if duracion < self.duracion_minima:
+                ediciones.borrados += 1
+                logger.info(
+                    "[%s] Eliminada nota %d (%s) por duración %.3fs < %.3fs",
+                    self.nombre,
+                    nota.identificador,
+                    nota.uid,
+                    duracion,
+                    self.duracion_minima,
+                )
+            else:
+                notas_filtradas.append(nota)
+
+        logger.info(
+            "[%s] Total filtradas: %d/%d (umbral = %f) -> borrados=%d | notas_finales=%d/%d",
+            self.nombre,
+            ediciones.total,
+            transcripción.num_notas,
+            self.duracion_minima,
+            ediciones.borrados,
+            len(notas_filtradas),
+            len(transcripción.notas),
+        )
+        return replace(transcripción, notas=notas_filtradas), ediciones
 
 
 def _desempatar_por_intensidad(nota_a: Nota, nota_b: Nota) -> tuple[Nota, Nota]:
