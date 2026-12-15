@@ -125,7 +125,7 @@ class ReglaEliminaciónSolapamientos:
                         ediciones.borrados += 1
 
                         logger.info(
-                            "[CORRECTOR] Gana actual (nota %d); se elimina nota siguiente %d (%s) porque su nuevo onset (%.4f) sería >= su offset actual (%.4f)",
+                            "[CORRECTOR] Gana actual (nota %d); se elimina nota siguiente %d (%s) porque su nuevo onset (%.3f) sería >= su offset actual (%.3f)",
                             actual.identificador,
                             siguiente.identificador,
                             siguiente.uid,

@@ -82,7 +82,10 @@ def main(args: argparse.Namespace):
         )
         flujo_completo_lote(args.amt, pares, ejecucion)
 
-        logger.info("[PIPELINE] Canalización %s completada sin paradas", ejecucion.uuid)
+        logger.info(
+            "[PIPELINE] Canalización para el directorio %s completada", ruta_audio
+        )
+        logger.info("[PIPELINE] Finalizada ejecución experimental: %s", ejecucion.uuid)
 
     except (ValueError, FileNotFoundError) as e:
         parser.error(e)
@@ -96,7 +99,7 @@ def flujo_completo_lote(
     for ruta_audio, ruta_referencia in pares:
         if ruta_referencia is None:
             logger.critical(
-                "[PIEPLINE] No se encontró referencia manual para (%s). ",
+                "[PIPELINE] No se encontró referencia manual para (%s). ",
                 ruta_audio.name,
             )
             ejecucion.errores_referencia.registrar_omision(
@@ -129,8 +132,8 @@ def flujo_completo_lote(
             # "[PIPELINE] El audio '%s' ha generado una transcripción inicial sin notas (vacía): %s",
             continue
         archivo.procesado = True  # TODO: ver si sobra
-        # Etapa 6: Generación de informes
-        generar_informe(ejecucion)
+    # Etapa 6: Generación de informes
+    generar_informe(ejecucion)
 
 
 def flujo_completo_archivo(

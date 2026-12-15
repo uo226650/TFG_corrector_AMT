@@ -62,7 +62,7 @@ def evaluar_transcripciones(
 
     variación = _calcular_variación(resultado_inicial, resultado_corregida)
     logger.info(
-        "[EVALUADOR] Comparativa (corregida vs inicial): %s",
+        "[EVALUADOR] Comparativa (corregida vs inicial): %s \n\n",
         _formatear_dict_variación(variación),
     )
 

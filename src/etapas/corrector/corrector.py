@@ -97,7 +97,7 @@ def corregir_transcripción(
                 ts_regla_ruta
             )  # TODO: controlar excepción si tras las correcciones la transcripción quedase vacía
             logger.info(
-                "[CORRECTOR] Exportada transcripción (%s) resultante de aplicar la regla '%s'",
+                "[CORRECTOR] Exportada transcripción (%s) resultante de aplicar la regla '%s' \n\n",
                 ts_regla_ruta,
                 nombre_regla,
             )
@@ -121,7 +121,7 @@ def corregir_transcripción(
     )  # TODO: controlar excepción si tras las correcciones la transcripción quedase vacía
     archivo.ts_corregida = ts_actual
     logger.info(
-        "[CORRECTOR] Exportada transcripción final (%s) resultante de aplicar las reglas '%s'",
+        "[CORRECTOR] Exportada transcripción final (%s) resultante de aplicar las reglas '%s' \n\n",
         ts_corregida_ruta,
         reglas_activas,
     )

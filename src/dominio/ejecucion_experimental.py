@@ -81,8 +81,8 @@ class ErroresNoReferencia:
 @dataclass
 class ArchivoProcesado:
     ruta_audio: Path  # TODO: generalizar
-    ts_inicial_norm: Transcripción
-    ts_corregida: Transcripción
+    ts_inicial_norm: Transcripción | None = None
+    ts_corregida: Transcripción | None = None
 
     procesado: bool = False  # TODO: borrar
 
@@ -131,7 +131,7 @@ class EjecucionExperimental:
     def __post_init__(self):
         setup_logging(self.uuid)
         self.time = datetime.now().astimezone().strftime("%Y-%m-%d_%H:%M:%S")
-        logger.info("Iniciando ejecución experimental: %s", self.uuid)
+        logger.info("Iniciando ejecución experimental: %s \n\n", self.uuid)
 
     # TODO: adaptar a ejecución por lotes. SIN USAR
     def obtener_datos_ejecucion(self) -> dict:
