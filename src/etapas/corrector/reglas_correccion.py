@@ -10,7 +10,7 @@ from src.dominio.transcripción import Transcripción
 logger = logging.getLogger(__name__)
 
 MAX_GAP_REGLA_FUSION = 0.05  # segundos
-DUR_MINIMA_REGLA_FILTRADO = 0.06  # segundos
+DUR_MINIMA_REGLA_FILTRADO = 0.09  # segundos
 TOL_INTENSIDAD_REGLA_ELIMINA_SOLAP = 5
 
 
@@ -84,41 +84,18 @@ class ReglaEliminaciónSolapamientos:
             actual = notas_copia[i]
             siguiente = notas_copia[i + 1]
 
-            # Caso comienzo simultáneo -> decidir por intensidad y borrar la perdedora
-            if siguiente.onset == actual.onset:  # asume ordenación temporal
-                ganadora, eliminada = _desempatar_por_intensidad(actual, siguiente)
-                ediciones.borrados += 1
-
-                logger.info(
-                    "[%s] Conflicto de inicio (onset actual=%.3f, sig=%.3f): "
-                    "se conserva nota %d (%s, intensidad=%d) y se elimina nota %d (%s, intensidad=%d)",
-                    self.nombre,
-                    actual.onset,
-                    siguiente.onset,
-                    ganadora.identificador,
-                    ganadora.uid,
-                    ganadora.intensidad,
-                    eliminada.identificador,
-                    eliminada.uid,
-                    eliminada.intensidad,
-                )
-
-                notas_copia[i] = ganadora
-                notas_copia.pop(i + 1)
-                continue  # no se ejecuta el caso de invasión secuencial
-
             # Caso habitual de invasión secuencial -> siguiente empieza antes de que termine actual
-            if siguiente.onset < actual.offset:
+            if siguiente.onset <= actual.offset:
                 if _gana_actual_en_solapamiento(actual, siguiente):
                     # Caso gana `actual`: se intenta retrasar el onset de `siguiente`
 
                     # Calcula el nuevo onset para `siguiente` acotado por la nota posterior si existe."""
                     indice_tras_siguiente = i + 2
+                    nuevo_onset_siguiente = actual.offset
                     if indice_tras_siguiente < len(notas_copia):
                         nuevo_onset_siguiente = min(
                             actual.offset, notas_copia[indice_tras_siguiente].onset
                         )  # para no sobrepasar notas siguientes ni romper el orden por onset
-                    nuevo_onset_siguiente = actual.offset
 
                     if nuevo_onset_siguiente >= siguiente.offset:
                         # `siguiente` está contenida en la duración de `actual` (se elimina)
