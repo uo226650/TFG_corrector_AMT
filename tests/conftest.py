@@ -4,17 +4,20 @@ Genera archivos de audio de forma programática, garantizando reproducibilidad.
 """
 
 from enum import Enum
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
 import soundfile as sf
 
 from src.config import GlobalConfig
-from src.dominio.nota import Nota
+from src.dominio.nota import Nota, reiniciar_contador_nota
 from src.dominio.transcripción import Transcripción
 from src.etapas.corrector.corrector import (
     ReglaEliminaciónSolapamientos,
+    ReglaFiltradoDuraciónMinima,
     ReglaFusiónPorProximidad,
+    ReglaSupresionArmonicos,
 )
 from src.etapas.gestor_entrada.validadores_entrada import (
     FORMATOS_SOPORTADOS,
@@ -200,6 +203,26 @@ def regla_eliminación_solapamientos():
 @pytest.fixture(scope="session")
 def regla_fusión_proximidad():
     return ReglaFusiónPorProximidad({})
+
+
+@pytest.fixture(scope="session")
+def regla_supresion_armonicos():
+    return ReglaSupresionArmonicos({})
+
+
+@pytest.fixture(scope="session")
+def regla_filtrado_espurias():
+    return ReglaFiltradoDuraciónMinima({})
+
+
+######### ────────── Fixtures de Configuración ────────── #############
+
+
+@pytest.fixture
+def ejecucion_experimental(config_test):
+    mock = MagicMock()
+    mock.config = config_test
+    return mock
 
 
 @pytest.fixture

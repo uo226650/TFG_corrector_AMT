@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from src.dominio.ejecucion_experimental import ArchivoProcesado
 from src.dominio.nota import Nota
 from src.dominio.transcripción import TranscripcionVacíaError
 from src.etapas.conversor_simbólico import convertir_formato
@@ -17,13 +18,14 @@ from src.etapas.conversor_simbólico import convertir_formato
 class TestConvertirFormato:
     """Flujo de conversión a formato interno."""
 
-    def test_convertir_formato_ordena_y_asigna_ids(self, config_test, notas_escala):
+    def test_convertir_formato_ordena_y_asigna_ids(
+        self, ejecucion_experimental, tmp_path, notas_escala
+    ):
         """TODO: identificador del caso de prueba:
         Convertir_formato ordena por onset y desempata por altura (pitch).
         Asegura que los identificadores quedan numerados."""
 
-        ts_inicial_ruta = config_test.ruta_ts_inicial / "escala.csv"
-        ts_inicial_ruta.touch()
+        ts_inicial_ruta = tmp_path / "escala.csv"
 
         notas_input = copy.deepcopy(notas_escala)
         # Nueva nota pitch 59 tiene que ir antes que pitch 64 en onset 1.0
@@ -37,8 +39,11 @@ class TestConvertirFormato:
         mock_adaptador.nombre = "BasicPitch"
         mock_adaptador.csv_a_notas.return_value = notas_input
 
-        ts_normalizada = convertir_formato(
-            ts_inicial_ruta, mock_adaptador, config=config_test
+        ts_normalizada, ruta_ts_normalizada = convertir_formato(
+            ts_inicial_ruta,
+            mock_adaptador,
+            ejecucion_experimental,
+            ArchivoProcesado(ruta_audio=ts_inicial_ruta),
         )
 
         assert len(ts_normalizada.notas) == 8
@@ -48,13 +53,10 @@ class TestConvertirFormato:
         for idx, nota in enumerate(ts_normalizada.notas):
             assert nota.identificador == idx + 1
 
-        ruta_salida = (
-            config_test.ruta_ts_normalizada / mock_adaptador.nombre / "escala.csv"
-        )
-        assert ruta_salida.exists()
-        assert ruta_salida.is_file()
+        assert ruta_ts_normalizada.exists()
+        assert ruta_ts_normalizada.is_file()
 
-        with open(ruta_salida, mode="r", encoding="utf-8") as f:
+        with open(ruta_ts_normalizada, mode="r", encoding="utf-8") as f:
             filas = list(csv.DictReader(f))
 
         assert len(filas) == 8
@@ -63,40 +65,41 @@ class TestConvertirFormato:
         assert [fila["identificador"] for fila in filas] == ids_csv_esperados
 
     def test_convertir_formato_transcripcion_vacia_lanza_excepcion(
-        self, config_test, caplog
+        self, ejecucion_experimental, tmp_path, caplog
     ):
         """TODO: identificador del caso de prueba:
         Convertir_formato lanza excepción si la transcripción inicial está vacía:
         lista de Notas contiene 0 eventos de nota.
         Detiene la función antes de crear carpetas."""
 
-        ts_inicial_ruta = config_test.ruta_ts_inicial / "vacia.csv"
-        ts_inicial_ruta.touch()
+        ts_inicial_ruta = tmp_path / "vacia.csv"
 
         mock_adaptador = MagicMock()
         mock_adaptador.nombre = "BasicPitch"
         mock_adaptador.csv_a_notas.return_value = []
 
         with pytest.raises(TranscripcionVacíaError, match="no tiene eventos de nota"):
-            resultado = convertir_formato(ts_inicial_ruta, mock_adaptador, config_test)
+            ts_normalizada, ruta_ts_normalizada = convertir_formato(
+                ts_inicial_ruta,
+                mock_adaptador,
+                ejecucion_experimental,
+                ArchivoProcesado(ts_inicial_ruta),
+            )
 
-            assert len(resultado.notas) == 0
+            assert len(ts_normalizada.notas) == 0
+            assert not ruta_ts_normalizada.exists()
 
         with caplog.at_level("ERROR"):
             assert "contiene 0 notas válidas" in caplog.text
 
-        ruta_salida_esperada = config_test.ruta_ts_normalizada / "BasicPitch"
-        assert not ruta_salida_esperada.exists()
-
     def test_convertir_formato_exporta_csv_y_registra_log(
-        self, config_test, notas_escala, caplog
+        self, ejecucion_experimental, tmp_path, notas_escala, caplog
     ):
         """TODO: identificador del caso de prueba:
         Convertir_formato exporta el csv en la ruta de salida: el fichero es correcto (aparecen todas las filas esperadas).
         El log registra las métricas que resumen la etapa."""
-        ts_inicial_ruta = config_test.ruta_ts_inicial / "escala.csv"
-        ts_inicial_ruta.touch()
 
+        ts_inicial_ruta = tmp_path / "escala.csv"
         notas_input = copy.deepcopy(notas_escala)
 
         mock_adaptador = MagicMock()
@@ -104,15 +107,19 @@ class TestConvertirFormato:
         mock_adaptador.csv_a_notas.return_value = notas_input
 
         with caplog.at_level("INFO"):
-            convertir_formato(ts_inicial_ruta, mock_adaptador, config_test)
+            _ts_normalizada, ruta_ts_normalizada = convertir_formato(
+                ts_inicial_ruta,
+                mock_adaptador,
+                ejecucion_experimental,
+                ArchivoProcesado(ts_inicial_ruta),
+            )
 
-        ruta_salida = (
-            config_test.ruta_ts_normalizada / mock_adaptador.nombre / "escala.csv"
-        )
-        assert ruta_salida.exists()
+            assert ruta_ts_normalizada.exists()
 
-        filas_exportadas = ruta_salida.read_text(encoding="utf-8").strip().splitlines()
-        assert len(filas_exportadas) == 8  # 1 cabecera + 7 notas
+            filas_exportadas = (
+                ruta_ts_normalizada.read_text(encoding="utf-8").strip().splitlines()
+            )
+            assert len(filas_exportadas) == 8  # 1 cabecera + 7 notas
 
         assert "Exportación completada" in caplog.text
         assert "Notas totales: 7" in caplog.text

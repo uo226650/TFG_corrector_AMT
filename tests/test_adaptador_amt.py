@@ -8,7 +8,6 @@ from unittest.mock import patch
 
 import pytest
 
-from src.config import GlobalConfig
 from src.etapas.adaptador_amt import (
     DEFAULT_ADAPTADOR_AMT,
     REGISTRO_ADAPTADORES,
@@ -91,11 +90,7 @@ class TestTranscribirAudio:
         self, mock_predict_and_save, tmp_path
     ):
 
-        config_test = GlobalConfig(root_dir=tmp_path)
-
-        audio = config_test.ruta_audios / "test.wav"
-        audio.parent.mkdir(parents=True, exist_ok=True)
-        audio.touch()
+        audio = tmp_path / "test.wav"
         adaptador = AdaptadorBasicPitch()
 
         # Simula la creación del csv
@@ -108,59 +103,62 @@ class TestTranscribirAudio:
 
         mock_predict_and_save.side_effect = side_effect
 
-        ruta_salida = config_test.ruta_ts_inicial
-        ruta_salida.mkdir()
-
-        ruta_csv = adaptador.transcribir(audio, ruta_salida)
+        ruta_csv = adaptador.transcribir(audio, tmp_path)
 
         mock_predict_and_save.assert_called_once()
         kwargs = mock_predict_and_save.call_args.kwargs
 
         assert kwargs.get("save_notes") is True
-        assert kwargs.get("output_directory") == config_test.ruta_ts_inicial
+        assert kwargs.get("output_directory") == tmp_path
 
         assert ruta_csv.exists()
         assert ruta_csv.name == "test_basic_pitch.csv"
-        assert ruta_csv == config_test.ruta_ts_inicial / "test_basic_pitch.csv"
+        assert ruta_csv == tmp_path / "test_basic_pitch.csv"
 
     @patch("src.etapas.adaptador_amt.predict_and_save")
     def test_transcribir_error_externo_lanza_warning(
         self, mock_predict_and_save, tmp_path, caplog
     ):
-        config_test = GlobalConfig(root_dir=tmp_path)
 
-        audio = config_test.ruta_audios / "test.wav"
-        audio.parent.mkdir(parents=True, exist_ok=True)
-        audio.touch()
+        audio = tmp_path / "test.wav"
 
         adaptador = AdaptadorBasicPitch()
         mock_predict_and_save.side_effect = RuntimeError("BasicPitch ERROR")
 
         # Genera el csv para evitar FileNotFoundError
-        ruta_salida = config_test.ruta_ts_inicial
-        ruta_salida.mkdir()
-        (ruta_salida / "test_basic_pitch.csv").touch()
+        (tmp_path / "test_basic_pitch.csv").touch()
 
         with caplog.at_level("WARNING"):
-            adaptador.transcribir(audio, ruta_salida)
+            adaptador.transcribir(audio, tmp_path)
 
         assert any(record.levelname == "WARNING" for record in caplog.records)
         assert caplog.records[0].name == "src.etapas.adaptador_amt"
 
     @patch("src.etapas.adaptador_amt.predict_and_save")
     def test_transcribir_adaptador_no_encontrado_usa_default(
-        self, mock_predict_and_save, tmp_path, caplog
+        self, mock_predict_and_save, ejecucion_experimental, tmp_path, caplog
     ):
         """TODO: identificador del caso de prueba:
         Adaptador inexistente loguea CRITICAL y usa default."""
 
-        audio_path = tmp_path / "test.wav"
-        audio_path.write_bytes(b"fake audio")
+        audio = tmp_path / "test.wav"
 
-        mock_predict_and_save.return_value = None
+        nombre_default = REGISTRO_ADAPTADORES[DEFAULT_ADAPTADOR_AMT].nombre
+
+        # Simula la creación del csv
+        def side_effect(*args, **kwargs):
+            salida = kwargs["output_directory"]
+            stem = kwargs["audio_path_list"][0].stem
+            archivo_salida = salida / f"{stem}_{nombre_default}.csv"
+            archivo_salida.parent.mkdir(parents=True, exist_ok=True)
+            archivo_salida.touch()
+
+        mock_predict_and_save.side_effect = side_effect
 
         _ruta, adaptador_usado = transcribir_audio(
-            audio_path, "motor_inexistente", GlobalConfig()
+            ruta_archivo=audio,
+            adaptador="motor_inexistente",
+            ejecucion=ejecucion_experimental,
         )
 
         # Verifica que log CRITICAL se genera con el error del adaptador no encontrado
@@ -174,27 +172,27 @@ class TestTranscribirAudio:
         )
 
     def test_transcribir_csv_no_generado_lanza_FileNotFoundError(
-        self, audio_corrupto, caplog
+        self, ejecucion_experimental, tmp_path, caplog
     ):
         """TODO: identificador del caso de prueba:
         Si BasicPitch no genera CSV, se produce una excepción FileNotFoundError."""
 
-        with pytest.raises(FileNotFoundError):
-            transcribir_audio(audio_corrupto, "basicpitch", GlobalConfig())
+        audio = tmp_path / "test.wav"
 
-        assert "CRITICAL" in caplog.text
-        assert "no generó" in caplog.text
+        with pytest.raises(FileNotFoundError):
+            transcribir_audio(audio, "basic_pitch", ejecucion_experimental)
+
+        assert caplog.records[0].levelname == "WARNING"
+        assert "Detenido el proceso de transcripción" in caplog.text
         assert caplog.records[0].name == "src.etapas.adaptador_amt"
 
 
 class TestCSVaNotas:
     """Conversión de archivos CSV a objetos Nota."""
 
-    def test_csv_a_notas_mapea_todas_las_filas(self, config_test):
+    def test_csv_a_notas_mapea_todas_las_filas(self, tmp_path):
         """TODO: identificador del caso de prueba:
         Una transcripción inicial válida mapea cada fila de datos a un objeto Nota del dominio."""
-
-        ts_inicial_ruta = config_test.ruta_ts_inicial / "transcripcion.csv"
 
         cabecera = ["start_time_s", "end_time_s", "pitch_midi", "velocity"]
         eventos = [
@@ -203,6 +201,7 @@ class TestCSVaNotas:
             ["1.0", "2.0", "64", "73"],
         ]
 
+        ts_inicial_ruta = tmp_path / "transcripcion.csv"
         with open(ts_inicial_ruta, mode="w", newline="", encoding="utf-8") as f:
             writer = csv.writer(f)
             writer.writerow(cabecera)
@@ -238,14 +237,10 @@ class TestCSVaNotas:
         assert tercera_nota.intensidad == 73
         assert tercera_nota.fuente == "basic_pitch"
 
-    def test_csv_a_notas_descarta_fila_invalida_por_ValueError(
-        self, config_test, caplog
-    ):
+    def test_csv_a_notas_descarta_fila_invalida_por_ValueError(self, tmp_path, caplog):
         """TODO: identificador del caso de prueba:
         Si la transcripción inicial contiene filas inválidas
         por ValueError se descarta esa fila y se loguea un warning."""
-
-        ts_inicial_ruta = config_test.ruta_ts_inicial / "transcripcion_con_errores.csv"
 
         cabecera = ["start_time_s", "end_time_s", "pitch_midi", "velocity"]
         eventos = [
@@ -258,6 +253,7 @@ class TestCSVaNotas:
             ["1.0", "2.0", "64", "73"],  # Nota válida
         ]
 
+        ts_inicial_ruta = tmp_path / "transcripcion_con_errores.csv"
         with open(ts_inicial_ruta, mode="w", newline="", encoding="utf-8") as f:
             writer = csv.writer(f)
             writer.writerow(cabecera)
@@ -277,14 +273,12 @@ class TestCSVaNotas:
         assert caplog.records[0].levelname == "WARNING"
 
     def test_csv_descarta_filas_invalidas_por_TypeError_y_NotaValidationError(
-        self, config_test, caplog
+        self, tmp_path, caplog
     ):
         """TODO: identificador del caso de prueba:
         Si la transcripción inicial contiene filas inválidas
         por ausencia de campos (TypeError) o valores incorrectos (NotaValidationError)
         se descarta esa fila y se loguea un warning."""
-
-        ts_inicial_ruta = config_test.ruta_ts_inicial / "transcripción_con_errores.csv"
 
         cabecera = ["start_time_s", "end_time_s", "pitch_midi", "velocity"]
         eventos = [
@@ -294,6 +288,7 @@ class TestCSVaNotas:
             ["5.0", "6.0", "65", "100"],  # Válida
         ]
 
+        ts_inicial_ruta = tmp_path / "transcripcion_con_errores.csv"
         with open(ts_inicial_ruta, mode="w", newline="", encoding="utf-8") as f:
             writer = csv.writer(f)
             writer.writerow(cabecera)
@@ -314,9 +309,9 @@ class TestCSVaNotas:
         assert "Descartada Fila[4]" in caplog.records[1].message
 
     def test_csv_a_notas_vacio_registra_advertencia_y_devuelve_lista_vacia(
-        self, config_test, caplog
+        self, tmp_path, caplog
     ):
-        ts_inicial_ruta = config_test.ruta_ts_inicial / "vacio.csv"
+        ts_inicial_ruta = tmp_path / "vacio.csv"
         ts_inicial_ruta.touch()
 
         adaptador = AdaptadorBasicPitch()
@@ -328,9 +323,9 @@ class TestCSVaNotas:
         assert "El archivo CSV está vacío" in caplog.text
 
     def test_csv_cabecera_incompleta_lanza_excepcion_y_devuelve_lista_vacia(
-        self, config_test, caplog
+        self, tmp_path, caplog
     ):
-        ts_inicial_ruta = config_test.ruta_ts_inicial / "cabecera_invalida.csv"
+        ts_inicial_ruta = tmp_path / "cabecera_invalida.csv"
         # Falta la columna 'velocity'
         ts_inicial_ruta.write_text(
             "start_time_s,end_time_s,pitch_midi\n0.0,1.0,60\n", encoding="utf-8"

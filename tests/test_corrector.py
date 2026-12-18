@@ -285,7 +285,7 @@ class TestFusiónPorProximidad(BaseTestReglas):
             Nota(64, onset=1.06, offset=2.0),
         ]
         original, corregida, ediciones = self._crea_transcripción_y_aplica_regla(
-            notas_incumplen_criterio_umbral, regla_fusión_proximidad
+            notas_incumplen_criterio_umbral, regla_fusión_proximidad, "audio_test"
         )
         assert original.notas[0].offset == 1.0
         assert corregida.notas[0].offset == 1.0
@@ -307,7 +307,7 @@ class TestFusiónPorProximidad(BaseTestReglas):
             Nota(65, onset=1.01, offset=2.0),
         ]
         original, corregida, ediciones = self._crea_transcripción_y_aplica_regla(
-            notas_incumplen_criterio_pitch, regla_fusión_proximidad
+            notas_incumplen_criterio_pitch, regla_fusión_proximidad, "audio_test"
         )
         assert original.notas[0].offset == 1.0
         assert corregida.notas[0].offset == 1.0
@@ -327,7 +327,7 @@ class TestFusiónPorProximidad(BaseTestReglas):
             Nota(64, onset=1.03, offset=2.0),
         ]
         original, corregida, ediciones = self._crea_transcripción_y_aplica_regla(
-            notas_cumplen_criterio, regla_fusión_proximidad
+            notas_cumplen_criterio, regla_fusión_proximidad, "audio_test"
         )
 
         assert len(corregida.notas) == 1
@@ -358,7 +358,7 @@ class TestFusiónPorProximidad(BaseTestReglas):
             Nota(64, onset=4.01, offset=5.0),
         ]
         original, corregida, ediciones = self._crea_transcripción_y_aplica_regla(
-            notas, regla_fusión_proximidad
+            notas, regla_fusión_proximidad, "audio_test"
         )
 
         # Comprobar que han ocurrido dos fusiones
@@ -400,7 +400,7 @@ class TestFusiónPorProximidad(BaseTestReglas):
             Nota(60, onset=4.0, offset=5.0),
         ]
         original, corregida, ediciones = self._crea_transcripción_y_aplica_regla(
-            notas, regla_fusión_proximidad
+            notas, regla_fusión_proximidad, "audio_test"
         )
 
         # Comprobar que han ocurrido tres fusiones
@@ -437,7 +437,7 @@ class TestFusiónPorProximidad(BaseTestReglas):
             Nota(64, onset=3.04, offset=4.0),
         ]
         original, corregida, ediciones = self._crea_transcripción_y_aplica_regla(
-            notas, regla_fusión_proximidad
+            notas, regla_fusión_proximidad, "audio_test"
         )
 
         # Comprobar que ha ocurrido la fusión
@@ -468,4 +468,4 @@ class TestFusiónPorProximidad(BaseTestReglas):
         """TODO: identificador del caso de prueba:
         Transcripción vacía (0 notas) y transcripción con 1 sola nota.
         Ambas permanecen intactas tras aplicar regla de fusión por proximidad."""
-        self.asserts_casos_especiales(regla_fusión_proximidad)
+        self.asserts_casos_especiales(regla_fusión_proximidad, "audio_test")

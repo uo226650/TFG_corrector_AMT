@@ -20,7 +20,9 @@ class TestTranscripción:
         """TODO: identificador del caso de prueba:
         Transcripción con lista de notas."""
         ruta = Path("irrelevante")
-        ts = Transcripción(notas=notas_escala, ruta_origen=ruta)
+        ts = Transcripción(
+            notas=notas_escala, ruta_origen=ruta, nombre_archivo_audio=""
+        )
         assert ts.notas == notas_escala
         assert len(ts.notas) == 7
         assert ts.notas[0].pitch == 60
@@ -30,7 +32,7 @@ class TestTranscripción:
     def test_transcripción_vacía(self):
         """TODO: identificador del caso de prueba:
         Transcripción con lista vacía es válida."""
-        ts = Transcripción(notas=[], ruta_origen="irrelevante")
+        ts = Transcripción(notas=[], ruta_origen="irrelevante", nombre_archivo_audio="")
         assert len(ts.notas) == 0
         assert ts.num_notas == 0
         assert ts.duración_sonora == 0.0
@@ -44,7 +46,9 @@ class TestTranscripción:
     def test_campos_calculados(self, notas_escala):
         """TODO: identificador del caso de prueba:
         Transcripción calcula los atributos derivados: pitch_min, pitch_max, inicio, fin, duración_toma y duración_sonora."""
-        ts = Transcripción(notas=notas_escala, ruta_origen=Path("irrelevante"))
+        ts = Transcripción(
+            notas=notas_escala, ruta_origen=Path("irrelevante"), nombre_archivo_audio=""
+        )
 
         assert ts.pitch_min == 60
         assert ts.pitch_max == 71
@@ -61,7 +65,9 @@ class TestTranscripciónMétodos:
         """TODO: identificador del caso de prueba:
         Una lista de notas donde cada una empieza cuando acaba
         la anterior (o después) debe retornar False."""
-        ts = Transcripción(notas=notas_escala, ruta_origen=Path("irrelevante"))
+        ts = Transcripción(
+            notas=notas_escala, ruta_origen=Path("irrelevante"), nombre_archivo_audio=""
+        )
 
         assert ts.tiene_solapamientos() is False
 
@@ -72,7 +78,11 @@ class TestTranscripciónMétodos:
         nota_1 = Nota(pitch=60, onset=0.0, offset=1.0, fuente="BasicPitch")
         nota_2 = Nota(pitch=64, onset=0.8, offset=1.5, fuente="BasicPitch")
 
-        ts = Transcripción(notas=[nota_1, nota_2], ruta_origen=Path("irrelevante"))
+        ts = Transcripción(
+            notas=[nota_1, nota_2],
+            ruta_origen=Path("irrelevante"),
+            nombre_archivo_audio="",
+        )
 
         assert ts.tiene_solapamientos() is True
 
@@ -80,7 +90,9 @@ class TestTranscripciónMétodos:
         """TODO: identificador del caso de prueba:
         Intentar exportar una transcripción sin notas debe lanzar
         la excepción TranscripcionVacíaError."""
-        ts = Transcripción(notas=[], ruta_origen=tmp_path / "vacia.csv")
+        ts = Transcripción(
+            notas=[], ruta_origen=tmp_path / "vacia.csv", nombre_archivo_audio=""
+        )
         ruta_salida = tmp_path / "falla_y_no_se_crea.csv"
 
         with pytest.raises(TranscripcionVacíaError):
@@ -92,7 +104,11 @@ class TestTranscripciónMétodos:
         """TODO: identificador del caso de prueba:
         Exportar transcripción no vacía debe generar un CSV con
         los valores serializados por columnas que corresponden a los campos de la dataclass Nota."""
-        ts = Transcripción(notas=notas_escala, ruta_origen=tmp_path / "escala.csv")
+        ts = Transcripción(
+            notas=notas_escala,
+            ruta_origen=tmp_path / "escala.csv",
+            nombre_archivo_audio="",
+        )
         ruta_salida = tmp_path / "escala_normalizada.csv"
 
         columnas = ts.exportar_a_csv(ruta_salida)
