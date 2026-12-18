@@ -3,7 +3,7 @@ from pathlib import Path
 
 import yaml
 
-from src.etapas.corrector.configuracion_correccion import ConfigCorrector
+from src.etapas.corrector.config_corrector import ConfigCorrector
 
 
 @dataclass(frozen=True)

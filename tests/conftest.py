@@ -14,11 +14,13 @@ from src.config import GlobalConfig
 from src.dominio.nota import Nota, reiniciar_contador_nota
 from src.dominio.transcripción import Transcripción
 from src.etapas.corrector.corrector import (
-    ReglaEliminaciónSolapamientos,
     ReglaFiltradoDuraciónMinima,
-    ReglaFusiónPorProximidad,
     ReglaSupresionArmonicos,
 )
+from src.etapas.corrector.r_eliminacion_solapamientos import (
+    ReglaEliminaciónSolapamientos,
+)
+from src.etapas.corrector.r_fusion_proximidad import ReglaFusiónPorProximidad
 from src.etapas.gestor_entrada.validadores_entrada import (
     FORMATOS_SOPORTADOS,
     MAX_DURACION,

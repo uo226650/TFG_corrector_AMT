@@ -7,15 +7,21 @@ Motor que aplica reglas de corrección sobre la transcripción inicial.
 #### y las transcripciones resultantes tras aplicar cada una de las reglas de corrección
 
 import logging
-import os
 from pathlib import Path
+from typing import Protocol
 
-from src.dominio.ejecucion_experimental import ArchivoProcesado, EjecucionExperimental
-from src.dominio.transcripción import Transcripción
-from src.etapas.corrector.reglas_correccion import (
-    ReglaEliminaciónSolapamientos,
-    ReglaFusiónPorProximidad,
+from src.dominio.ejecucion_experimental import (
+    ArchivoProcesado,
+    Ediciones,
+    EjecucionExperimental,
 )
+from src.dominio.transcripción import Transcripción
+from src.etapas.corrector.r_eliminacion_solapamientos import (
+    ReglaEliminaciónSolapamientos,
+)
+from src.etapas.corrector.r_filtrado_micronotas import ReglaFiltradoDuraciónMinima
+from src.etapas.corrector.r_fusion_proximidad import ReglaFusiónPorProximidad
+from src.etapas.corrector.r_supresion_armonicos import ReglaSupresionArmonicos
 
 # Crea logger para el módulo corrector
 logger = logging.getLogger(__name__)
@@ -24,6 +30,8 @@ logger = logging.getLogger(__name__)
 REGISTRO_REGLAS = {
     "eliminación_solapamientos": ReglaEliminaciónSolapamientos,
     "fusión_proximidad": ReglaFusiónPorProximidad,
+    "filtrado_duracion_minima": ReglaFiltradoDuraciónMinima,
+    "supresion_armonicos": ReglaSupresionArmonicos,
     # "otra_regla": ReglaOtra,
 }
 
@@ -49,8 +57,6 @@ def corregir_transcripción(
         ts_actual: Transcripción corregida resultante de aplicar todas las reglas activas.
         ruta_ts_corregida: ruta del archivo csv que almacena la transcripción final corregida.
 
-    Raises:
-        ReglaNoEncontradaError: Si el nombre no está registrado en REGISTRO_REGLAS.
     """
     config_global = ejecucion.config
     config_corrector = config_global.corrector
@@ -84,6 +90,7 @@ def corregir_transcripción(
             ts_dirname = (
                 config_global.ruta_base_experimentos
                 / ejecucion.uuid
+                # / archivo.nombre_archivo
                 / config_global.ruta_ts_corregida
                 #  / nombre_regla
             )
@@ -126,6 +133,20 @@ def corregir_transcripción(
         reglas_activas,
     )
     return ts_actual, ts_corregida_ruta
+
+
+class ReglaCorreción(Protocol):
+    """Define la interfaz que deben implementar las reglas de corrección.
+
+    Attributes:
+        nombre: Identifica cada regla por su nombre único.
+    """
+
+    nombre: str
+
+    def aplicar(
+        self, transcripción: Transcripción
+    ) -> tuple[Transcripción, Ediciones]: ...
 
 
 class ReglaNoEncontradaError(Exception):
