@@ -50,27 +50,28 @@ def validar_entrada(
     Returns:
         Tupla (audio, sr). Audio es un ndarray y sr la frecuencia de muestreo real tras la carga.
     """
-
     logger.debug("[ETAPA 1] Validando header: %s", ruta)
 
     _validar_archivo_existe(ruta)
-    info = _get_audio_info(ruta)
-    _validar_duración(info, max_seg=max_duración, min_seg=min_duración)
+    duracion, sr, canales = _get_audio_info(ruta)
+    _validar_duración(
+        duracion, nombre_archivo=ruta.name, max_seg=max_duración, min_seg=min_duración
+    )
 
     logger.debug(
-        "[ETAPA 1] Header OK: %.1fs, %dHz -> %dHz, %dch - %s",
-        info.duration,
-        info.samplerate,
+        "[ETAPA 1] Header OK: %.1fs, %sHz -> %dHz, %sch - %s",
+        duracion,
+        sr if sr is not None else "?",
         sr_objetivo,
-        info.channels,
+        canales if canales is not None else "?",
         ruta,
     )
 
-    logger.debug("[ETAPA 1] Validando contenido: %s", info.name)
+    logger.debug("[ETAPA 1] Validando contenido: %s", ruta.name)
     audio, sr = _cargar_contenido(ruta, sr_objetivo)
     _validar_no_silencio(audio, umbral=rms_umbral)
 
-    logger.debug("[ETAPA 1] Contenido OK: %.1fs", info.duration)
+    logger.debug("[ETAPA 1] Contenido OK: %.1fs", duracion)
     return audio, sr
 
 
@@ -79,34 +80,45 @@ def _validar_archivo_existe(ruta: Path):
         raise AudioNotFoundError(f"Archivo no válido o no existe: {ruta}")
 
 
-def _get_audio_info(ruta: Path) -> sf._SoundFileInfo:
+def _get_audio_info(ruta: Path) -> tuple[float, int | None, int | None]:
     """
     Obtiene metadatos del audio sin cargar el contenido completo.
-
-    Utiliza soundfile para leer solo la cabecera.
+    Utiliza soundfile por defecto y librosa como alternativa para M4A.
 
     Args:
         ruta: Ruta al archivo de audio.
 
     Returns:
-        Objeto SoundFileInfo.
+        Tupla (`duracion`, `samplerate`, `channels')
 
     Raises:
         AudioFormatError: si el formato no es reconocido por libsndfile (ej. .txt renombrado a .wav)
         o no es soportado por la canalización (ej. .aiff soportado por libsndfile pero no por el sistema).
-
     """
     try:
         info = sf.info(ruta)
+        if info.format not in FORMATOS_SOPORTADOS:
+            raise AudioFormatError(f"Formato de audio {info.format} no soportado")
+        return info.duration, info.samplerate, info.channels
+
     except RuntimeError as e:
-        raise AudioFormatError(f"Formato incorrecto o corrupto: {e} - {ruta}") from e
+        if ruta.suffix.lstrip(".").upper() != "M4A":
+            raise AudioFormatError(
+                f"Formato incorrecto o corrupto: {e} - {ruta}"
+            ) from e
 
-    if info.format not in FORMATOS_SOPORTADOS:
-        raise AudioFormatError(f"Formato de audio {info.format} no soportado")
-    return info
+        try:
+            duracion = librosa.get_duration(path=ruta)
+            return duracion, None, None
+        except Exception as err:
+            raise AudioFormatError(
+                f"Archivo M4A corrupto o no decodificable: {err} - {ruta}"
+            ) from err
 
 
-def _validar_duración(info: sf._SoundFileInfo, max_seg: float, min_seg: float):
+def _validar_duración(
+    duracion: float, nombre_archivo: str, max_seg: float, min_seg: float
+):
     """
     Valida que la duración del audio esté dentro del rango permitido.
 
@@ -116,16 +128,16 @@ def _validar_duración(info: sf._SoundFileInfo, max_seg: float, min_seg: float):
         mix_seg: Duración mínima permitida en segundos.
 
     Raises:
-        AudioDurationError: si info.duration está fuera del rango [min_seg, max_seg].
+        AudioDurationError: si `duracion` está fuera del rango [min_seg, max_seg].
 
     """
-    if info.duration > max_seg:
+    if duracion > max_seg:
         raise AudioDurationError(
-            f"Duración {info.duration:.1f}s > máximo {max_seg}s - {info.name}"
+            f"Duración {duracion:.1f}s > máximo {max_seg}s - {nombre_archivo}"
         )
-    if info.duration < min_seg:
+    if duracion < min_seg:
         raise AudioDurationError(
-            f"Duración {info.duration:.2f}s < mínimo {min_seg}s - {info.name}"
+            f"Duración {duracion:.2f}s < mínimo {min_seg}s - {nombre_archivo}"
         )
 
 
