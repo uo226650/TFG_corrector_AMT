@@ -84,8 +84,6 @@ class ArchivoProcesado:
     ts_inicial_norm: Transcripción | None = None
     ts_corregida: Transcripción | None = None
 
-    procesado: bool = False  # TODO: borrar
-
     # Etapa 4. Corrector
     ediciones_corrector: dict[str, Ediciones] = field(default_factory=dict)
     # Etapa 5. Evaluador

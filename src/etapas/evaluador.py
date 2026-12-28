@@ -4,6 +4,7 @@ from pathlib import Path
 
 import mir_eval
 import pandas as pd
+from pandas.errors import EmptyDataError, ParserError
 
 from src.dominio.ejecucion_experimental import (
     ArchivoProcesado,
@@ -26,12 +27,31 @@ Colin Raffel, Brian McFee, Eric J. Humphrey, Justin Salamon, Oriol Nieto, Dawen 
 # Crea logger para el módulo evaluador
 logger = logging.getLogger(__name__)
 
-# Criterio por defecto adoptado por mir_eval excepto tolerancia de onset
+# Evaluación: Criterio por defecto adoptado por mir_eval excepto tolerancia de onset
 ONSET_TOL_EVAL = 0.1  # (100ms) Relajación por la dificultad de etiquetar onsets vocales (mir_eval adopta 50ms de onset_tol)
 PITCH_TOL_EVAL = 50.0
 OFFSET_RATIO_EVAL = 0.2
 OFFSET_MIN_TOL_EVAL = 0.05
 STRICT_EVAL = False
+
+# Formato común interno
+COLUMNAS_FORMATO_COMUN = {"onset", "offset", "pitch"}
+
+
+class EvaluadorError(Exception):
+    """Excepción base para cualquier error ocurrido en el módulo evaluador."""
+
+
+class ArchivoNoEncontradoError(EvaluadorError):
+    """El archivo a evaluar no existe o no es un fichero válido."""
+
+
+class FormatoNoSoportadoError(EvaluadorError):
+    """El archivo no tiene extensión .csv , está vacío o está corrupto."""
+
+
+class EsquemaInvalidoError(EvaluadorError):
+    """El CSV no cumple con las columnas del formato común interno."""
 
 
 def evaluar_transcripciones(
@@ -45,12 +65,9 @@ def evaluar_transcripciones(
 
     logger.info("[EVALUADOR] Cargando referencia manual (%s)", ruta_refmanual)
 
-    refmanual = pd.read_csv(ruta_refmanual)
-    # TODO: validar si es formato común interno
-    # TODO: validar si es formato soportado (csv)
-
-    ts_inicial = pd.read_csv(ruta_ts_normalizada)
-    ts_corregida = pd.read_csv(ruta_ts_corregida)
+    refmanual = cargar_y_validar_csv(ruta_refmanual)
+    ts_inicial = cargar_y_validar_csv(ruta_ts_normalizada)
+    ts_corregida = cargar_y_validar_csv(ruta_ts_corregida)
 
     resultado_inicial = calcular_métricas(
         refmanual, ts_inicial, ruta_refmanual, ruta_ts_normalizada
@@ -219,3 +236,49 @@ def _exportar_y_almacenar_resultados(
         resultado_ts_inicial, resultado_ts_corregida, variación
     )
     audio.registrar_métricas_audio(métricas)
+
+
+def cargar_y_validar_csv(ruta: Path) -> pd.DataFrame:
+    """Valida que el archivo sea un CSV legible por pandas y que contenga las columnas esperadas."""
+
+    columnas_requeridas = COLUMNAS_FORMATO_COMUN
+
+    # Valida archivo
+    if not ruta.exists() or not ruta.is_file():
+        raise ArchivoNoEncontradoError(f"No se encontró el archivo: {ruta}")
+
+    if ruta.suffix.lower() != ".csv":
+        raise FormatoNoSoportadoError(
+            f"Formato no soportado ({ruta.suffix}). Se esperaba un archivo .csv: {ruta}"
+        )
+
+    # Valida esquema/contenido
+    try:
+        df = pd.read_csv(ruta)
+    except EmptyDataError as e:
+        raise FormatoNoSoportadoError(f"El archivo CSV está vacío: {ruta}") from e
+    except ParserError as e:
+        raise FormatoNoSoportadoError(
+            f"El archivo no tiene una estructura válida: {ruta}"
+        ) from e
+
+    if df.empty:
+        raise FormatoNoSoportadoError(
+            f"El CSV tiene cabeceras pero no contiene filas de datos: {ruta}"
+        )
+
+    columnas_faltantes = columnas_requeridas - set(df.columns)
+    if columnas_faltantes:
+        raise EsquemaInvalidoError(
+            f"El archivo {ruta.name} no cumple con el formato común interno. "
+            f"Faltan las columnas: {sorted(columnas_faltantes)}"
+        )
+
+    # Valida tipos de datos
+    for col in columnas_requeridas:
+        if not pd.api.types.is_numeric_dtype(df[col]):
+            raise EsquemaInvalidoError(
+                f"La columna '{col}' en {ruta.name} debe ser numérica (se detectó tipo '{df[col].dtype}')."
+            )
+
+    return df

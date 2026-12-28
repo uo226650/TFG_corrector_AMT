@@ -15,7 +15,7 @@ from src.etapas.adaptador_amt import (
 )
 from src.etapas.conversor_simbólico import convertir_formato
 from src.etapas.corrector.corrector import corregir_transcripción
-from src.etapas.evaluador import evaluar_transcripciones
+from src.etapas.evaluador import EvaluadorError, evaluar_transcripciones
 from src.etapas.generador_informes import generar_informe
 from src.etapas.gestor_entrada.excepciones_entrada import AudioValidationError
 from src.etapas.gestor_entrada.gestor_entrada import cargar_audio
@@ -36,9 +36,9 @@ def main(args: argparse.Namespace):
     # Ejecución del comando seleccionado por CLI
     try:
         if args.evaluar:  # TODO: que admita directorios
-            csv_ts_inicial = _validar_csv(args.csv_ini, "--csv_ini")
-            csv_ts_final = _validar_csv(args.csv_final, "--csv_final")
-            csv_referencia = _validar_csv(args.ref, "--ref")
+            csv_ts_inicial = _validar_csv_parser(args.csv_ini, "--csv_ini")
+            csv_ts_final = _validar_csv_parser(args.csv_final, "--csv_final")
+            csv_referencia = _validar_csv_parser(args.ref, "--ref")
             evaluar(
                 csv_ts_inicial,
                 csv_ts_final,
@@ -56,9 +56,7 @@ def main(args: argparse.Namespace):
                 try:
                     archivo = ArchivoProcesado(ruta_audio)
                     transcribir(args.amt, ejecucion, archivo)
-                    ejecucion.archivos_procesados.append(
-                        archivo
-                    )  # TODO: o esto o el bool
+                    ejecucion.archivos_procesados.append(archivo)
 
                 except (
                     AudioValidationError,
@@ -71,7 +69,7 @@ def main(args: argparse.Namespace):
                         "[PIPELINE] No se ha procesado '%s', motivo: %s", ruta_audio, e
                     )
                     continue
-                archivo.procesado = True
+
             generar_informe(ejecucion)
             return
 
@@ -97,18 +95,8 @@ def flujo_completo_lote(
     ejecucion: EjecucionExperimental,
 ) -> None:
     for ruta_audio, ruta_referencia in pares:
-        if ruta_referencia is None:
-            logger.critical(
-                "[PIPELINE] No se encontró referencia manual para (%s). ",
-                ruta_audio.name,
-            )
-            ejecucion.errores_referencia.registrar_omision(
-                ruta_audio, "No se encontró referencia manual."
-            )
-            continue
-
+        archivo = ArchivoProcesado(ruta_audio)
         try:
-            archivo = ArchivoProcesado(ruta_audio)
             flujo_completo_archivo(
                 adaptador_amt_nombre=adaptador_AMT_nombre,
                 ruta_refmanual=ruta_referencia,
@@ -128,17 +116,24 @@ def flujo_completo_lote(
                 ruta_audio,
                 e,
             )
-            # "[PIPELINE] El audio '%s' no se ha podido transcribir, motivo: %s",
-            # "[PIPELINE] El audio '%s' ha generado una transcripción inicial sin notas (vacía): %s",
             continue
-        archivo.procesado = True  # TODO: ver si sobra
+        except EvaluadorError as e:
+            ejecucion.archivos_procesados.append(archivo)
+            ejecucion.errores_referencia.registrar_omision(ruta_audio, e)
+            logger.critical(
+                "[PIPELINE] No se han evaluado las transcripciones de '%s', motivo: %s",
+                ruta_audio,
+                e,
+            )
+            continue
+
     # Etapa 6: Generación de informes
     generar_informe(ejecucion)
 
 
 def flujo_completo_archivo(
     adaptador_amt_nombre: str,
-    ruta_refmanual: Path,
+    ruta_refmanual: Path | None,
     ejecucion: EjecucionExperimental,
     archivo: ArchivoProcesado,
 ):
@@ -148,14 +143,24 @@ def flujo_completo_archivo(
         adaptador_amt_nombre, ejecucion, archivo
     )
 
-    # Etapa 5
+    # Etapa 5 - Evaluación (si existe refmanual)
+    if ruta_refmanual is None:
+        logger.warning(
+            "[PIPELINE] '%s' omitido en evaluación (sin referencia manual).",
+            archivo.nombre_archivo,
+        )
+        ejecucion.errores_referencia.registrar_omision(
+            archivo.ruta_audio, "No se encontró referencia manual."
+        )
+        return
+
     evaluar(
         ruta_ts_normalizada,
         ruta_ts_corregida,
         ruta_refmanual,
         ejecucion,
         archivo,
-    )  # TODO: dónde validar contenido refmanual
+    )
 
 
 def transcribir(
@@ -241,7 +246,7 @@ def _emparejar_audios_con_ref_manual(
     return pares
 
 
-def _validar_csv(ruta: Path, comando: str) -> Path:
+def _validar_csv_parser(ruta: Path, comando: str) -> Path:
     """Comprueba que el archivo CSV existe."""
     if ruta is None:
         parser.error(f"se requiere el archivo CSV ({comando}) ")
