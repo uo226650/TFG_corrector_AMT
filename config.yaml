@@ -12,8 +12,19 @@ pipeline:
 ##  Etapa 4 (Corrector)
 corrector:
   reglas_activas:
+    - "filtrado_duracion_minima"
+    - "supresion_armonicos"
+    
     - "eliminación_solapamientos"
     - "fusión_proximidad"
+    
   umbrales:
     fusión_proximidad: 
       max_gap: 0.05
+      max_delta_intensidad: 40
+      min_duracion: 0.1
+    filtrado_duracion_minima: 
+      min_dur: 0.1
+    supresion_armonicos:
+      min_solape: 0.05 
+      rel_umbral_intensidad: 0.6
